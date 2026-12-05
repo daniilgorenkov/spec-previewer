@@ -61,6 +61,7 @@ try {
   await page.getByLabel('Link to node').selectOption({label:'specs/markdown-preview/spec.md · Requirement: Inspect sections'});
   await page.getByRole('button',{name:'Add Markdown link',exact:true}).click();
   await page.locator('.detail').getByRole('link',{name:'Requirement: Inspect sections'}).waitFor();
+  assert.ok(await page.locator('.detail').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Inspector fits horizontally');
   await page.screenshot({path:'artifacts/05-editor-link.png'});
   await page.getByLabel('New child section').fill('Scenario: Additional example');
   await page.getByRole('button',{name:'Add child',exact:true}).click();

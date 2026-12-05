@@ -26,3 +26,11 @@ button.primary {background:#29476a;border-color:#5284b9}
 .dirty{color:#e2bb79}
 .react-flow__handle{opacity:1;background:#7d9bbd;border:1px solid #172231;width:9px;height:9px}
 .react-flow__handle.connectingfrom,.react-flow__handle.connectingto{background:#78b7ff}
+
+/* Long project-relative paths must not widen the inspector grid. */
+.edit-form{grid-template-columns:minmax(0,1fr);min-width:0}
+.edit-form>*{min-width:0}
+.edit-form select{width:100%;min-width:0;max-width:100%}
+.detail{overflow-x:hidden}
+.react-flow__node .react-flow__handle{width:10px;height:10px;min-width:0;min-height:0;box-shadow:none}
+.react-flow__node .react-flow__handle:hover{background:#a9d1ff}
