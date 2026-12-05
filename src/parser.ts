@@ -5,8 +5,10 @@ import GithubSlugger from 'github-slugger';
 import { visit } from 'unist-util-visit';
 import type { RootContent } from 'mdast';
 
-export type Section = { id: string; anchor: string; title: string; depth: number; parentId: string | null; body: string; start: number; end: number };
-export type Relation = { id: string; source: string; target: string; kind: 'hierarchy' | 'reference' };
+export type SectionKind = 'project' | 'group' | 'capability' | 'change' | 'artifact' | 'delta' | 'requirement' | 'scenario' | 'section';
+export type DeltaOperation = 'ADDED' | 'MODIFIED' | 'REMOVED' | 'RENAMED';
+export type Section = { kind?: SectionKind; path?: string; scope?: string; targetScope?: string; targetId?: string; operation?: DeltaOperation; id: string; anchor: string; title: string; depth: number; parentId: string | null; body: string; start: number; end: number };
+export type Relation = { id: string; source: string; target: string; kind: 'hierarchy' | 'reference' | 'affects'; label?: string };
 export type Spec = { sections: Section[]; relations: Relation[]; unresolved: { source: string; url: string }[] };
 
 export function parseSpec(source: string, fileName = 'spec.md'): Spec {
