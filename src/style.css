@@ -1,0 +1,36 @@
+:root { font-family: Inter, system-ui, sans-serif; color: #e7edf5; background: #10151e; color-scheme: dark; font-size: 14px; } * { box-sizing: border-box; } body { margin: 0; } button { font: inherit; color: inherit; background: #202b3b; border: 1px solid #35445a; border-radius: 6px; padding: 9px 13px; cursor: pointer; } button:hover { background: #2a3b50; } .app { height: 100dvh; display: flex; flex-direction: column; } header { padding: 16px 24px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #303a4b; gap: 12px; } h1 { margin: 0; font-size: 22px; } header p { color: #a2aec1; margin: 5px 0 0; } .actions { display: flex; gap: 8px; flex-wrap: wrap; } .workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 35%); } .graph { position: relative; min-height: 0; display: flex; flex-direction: column; overflow: hidden; } .graph .react-flow { flex: 1; min-height: 0; } .graphbar, .legend { padding: 12px 16px; display: flex; gap: 14px; align-items: center; color: #a2aec1; flex-wrap: wrap; } .graphbar strong { color: #e7edf5; } .graphbar label { margin-left: auto; } .reference, a { color: #78b7ff; } aside { min-width: 0; min-height: 0; border-left: 1px solid #303a4b; background: #161d28; display: flex; flex-direction: column; } .tabs { display: flex; gap: 6px; padding: 12px; border-bottom: 1px solid #303a4b; } .tabs button { background: transparent; border-color: transparent; } .tabs button.active { background: #24354d; border-color: #42638b; } .detail { padding: 20px; overflow: auto; line-height: 1.65; overflow-wrap: anywhere; } .detail h2 { font-size: 21px; margin: 4px 0 16px; } .eyebrow { color: #92a7c3; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; } .detail pre { padding: 12px; background: #10151e; overflow: auto; border-radius: 6px; } .detail code { font-family: monospace; } .connection { display: flex; flex-direction: column; align-items: flex-start; width: 100%; margin-bottom: 7px; text-align: left; } small { color: #9babbe; font-size: 11px; } .source { width: 100%; flex: 1; resize: none; padding: 16px; border: 0; background: #10151e; color: #e7edf5; font: 13px/1.65 ui-monospace, monospace; } .warning { color: #ffce8b; padding: 10px 16px; } footer { color: #a2aec1; font-size: 12px; padding: 8px 16px; border-top: 1px solid #303a4b; } .react-flow__node-default { background: #202b3b; color: #e7edf5; border: 1px solid #506079; border-radius: 8px; padding: 10px; overflow-wrap: anywhere; font-weight: 600; } .react-flow__node-default.doc-node { background: #273e59; border-color: #6c98ca; } .react-flow__node-default.selected { border: 2px solid #78b7ff; box-shadow: 0 0 0 3px #78b7ff33; } .react-flow__handle { opacity: 0; } @media(max-width: 760px) { .workspace { grid-template-columns: 1fr; grid-template-rows: 52% 48%; } aside { border-left: 0; border-top: 1px solid #303a4b; } header { padding: 12px; } header p { display: none; } }
+
+select {font:inherit;color:inherit;background:#202b3b;border:1px solid #35445a;border-radius:6px;padding:8px;max-width:100%}
+button:disabled {opacity:.45;cursor:not-allowed}
+button.primary {background:#29476a;border-color:#5284b9}
+.affects {color:#d5ac6c}
+.file-path {font:12px/1.5 ui-monospace,monospace;color:#9eb0c7;padding:8px 12px;overflow-wrap:anywhere}
+.detail .file-path {padding:0 0 12px}
+.react-flow__node-default.kind-project,.react-flow__node-default.kind-group {background:#26374c;border-color:#69829d}
+.react-flow__node-default.kind-capability {background:#203e40;border-color:#589c93}
+.react-flow__node-default.kind-change {background:#493b2c;border-color:#c89b52}
+.react-flow__node-default.kind-delta {border-color:#c89b52}
+.react-flow__node-default.kind-scenario {font-weight:400;border-style:dashed}
+.react-flow__node-default.op-added {border-color:#67b791}
+.react-flow__node-default.op-modified {border-color:#d5ac6c}
+.react-flow__node-default.op-removed {border-color:#d18383}
+.react-flow__node-default.op-renamed {border-color:#a89ad5}
+
+.node-tools{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.edit-form{display:grid;gap:8px;margin:16px 0;padding:12px;border:1px solid #35445a;border-radius:8px}
+.edit-form label{font-size:12px;color:#a6bad1;font-weight:600}
+.edit-form textarea,.edit-form input{font:inherit;background:#10151e;color:inherit;border:1px solid #35445a;border-radius:5px;padding:8px;min-width:0;width:100%}
+.edit-form .node-tools{margin:0;flex-wrap:nowrap}
+.edit-form .node-tools input{flex:1}
+.edit-form textarea{font-family:ui-monospace,monospace;resize:vertical}
+.dirty{color:#e2bb79}
+.react-flow__handle{opacity:1;background:#7d9bbd;border:1px solid #172231;width:9px;height:9px}
+.react-flow__handle.connectingfrom,.react-flow__handle.connectingto{background:#78b7ff}
+
+/* Long project-relative paths must not widen the inspector grid. */
+.edit-form{grid-template-columns:minmax(0,1fr);min-width:0}
+.edit-form>*{min-width:0}
+.edit-form select{width:100%;min-width:0;max-width:100%}
+.detail{overflow-x:hidden}
+.react-flow__node .react-flow__handle{width:10px;height:10px;min-width:0;min-height:0;box-shadow:none}
+.react-flow__node .react-flow__handle:hover{background:#a9d1ff}
