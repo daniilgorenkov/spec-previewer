@@ -1,7 +1,7 @@
 name: Verify previewer
 on:
   push:
-    branches: ['feat/**', main]
+    branches: [main]
   pull_request:
 permissions:
   contents: read
@@ -16,3 +16,11 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm test
       - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: openspec-browser-preview
+          path: artifacts/
+          if-no-files-found: ignore
