@@ -6,7 +6,8 @@ import { toString } from 'mdast-util-to-string';
 
 export type ProjectFiles = Record<string, string>;
 export type View = { title: string; graph: Spec };
-export type OpenSpecProject = { views: Map<string, View>; capabilityCount: number; changeCount: number };
+export type ProjectReference = { source: string; target: string; sourceScope: string; targetScope: string; url: string };
+export type OpenSpecProject = { links: ProjectReference[]; views: Map<string, View>; capabilityCount: number; changeCount: number };
 export const OVERVIEW = 'overview';
 
 const canonicalPattern = /^specs\/(.+)\/spec\.md$/;
@@ -65,6 +66,7 @@ function merge(graph: Spec, child: Spec) {
   graph.sections.push(...child.sections);
   graph.relations.push(...child.relations);
   graph.unresolved.push(...child.unresolved);
+  (graph.crossReferences??=[]).push(...(child.crossReferences??[]));
 }
 const capabilityId = (name:string) => 'capability:'+name;
 const changeId = (name:string) => 'change:'+name;
@@ -92,6 +94,7 @@ function documentGraph(path:string, source:string, rootId:string, title:string, 
   }
   if(parentId) graph.relations.push({id:'tree:'+rootId,source:parentId,target:rootId,kind:'hierarchy'});
   graph.unresolved=original.unresolved.map(r=>({...r,source:names.get(r.source)!}));
+  graph.crossReferences=original.crossReferences?.map(r=>({...r,source:names.get(r.source)!}));
   return graph;
 }
 
@@ -162,5 +165,59 @@ export function buildOpenSpec(files: ProjectFiles): OpenSpecProject {
       merge(detail,delta);
     }
   }
-  return {views,capabilityCount:canonical.size,changeCount:changes.size};
+  // Resolve only explicit relative Markdown references against imported files.
+  const allSections = new Map<string,Section>();
+  const byLocation = new Map<string,Section>();
+  const locationKey=(path:string,anchor:string|null)=>JSON.stringify([path,anchor]);
+  for(const [scope,view] of views){
+    if(scope===OVERVIEW)continue;
+    for(const s of view.graph.sections){
+      if(!s.path)continue;
+      allSections.set(s.id,s);
+      byLocation.set(locationKey(s.path,s.depth===0?null:s.anchor),s);
+    }
+  }
+  const links:ProjectReference[]=[];
+  const seen=new Set<string>();
+  const overviewSeen=new Set<string>();
+  for(const [scope,view] of views){
+    if(scope===OVERVIEW)continue;
+    for(const ref of view.graph.crossReferences??[]){
+      const source=allSections.get(ref.source);
+      if(!source?.path)continue;
+      const location=resolveRelativeReference(source.path,ref.url);
+      const target=location?byLocation.get(locationKey(location.path,location.anchor)):undefined;
+      if(!target?.scope){view.graph.unresolved.push(ref);continue;}
+      const key=JSON.stringify([source.id,target.id]);
+      if(seen.has(key))continue;
+      seen.add(key);
+      links.push({source:source.id,target:target.id,sourceScope:scope,targetScope:target.scope,url:ref.url});
+      if(scope===target.scope){
+        view.graph.relations.push({id:'ref:'+key,source:source.id,target:target.id,kind:'reference'});
+      }else{
+        const overviewKey=JSON.stringify([scope,target.scope]);
+        if(!overviewSeen.has(overviewKey)){
+          overviewSeen.add(overviewKey);
+          overview.relations.push({id:'ref:'+overviewKey,source:scope,target:target.scope,kind:'reference',label:'references'});
+        }
+      }
+    }
+  }
+  return {views,links,capabilityCount:canonical.size,changeCount:changes.size};
+}
+
+export function resolveRelativeReference(from:string,url:string):{path:string;anchor:string|null}|null {
+  const index=url.indexOf('#'), rawPath=index===-1?url:url.slice(0,index);
+  try {
+    if(!rawPath||rawPath.startsWith('/')||/^[a-z][a-z0-9+.-]*:/i.test(rawPath))return null;
+    const parts=from.split('/').slice(0,-1);
+    for(const encoded of rawPath.split('/')){
+      const part=decodeURIComponent(encoded);
+      if(part.includes('/')||part.includes('\\'))return null;
+      if(!part||part==='.')continue;
+      if(part==='..'){if(!parts.length)return null;parts.pop();}
+      else parts.push(part);
+    }
+    return {path:parts.join('/'),anchor:index===-1?null:decodeURIComponent(url.slice(index+1))};
+  }catch{return null;}
 }

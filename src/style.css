@@ -15,3 +15,14 @@ button.primary {background:#29476a;border-color:#5284b9}
 .react-flow__node-default.op-modified {border-color:#d5ac6c}
 .react-flow__node-default.op-removed {border-color:#d18383}
 .react-flow__node-default.op-renamed {border-color:#a89ad5}
+
+.node-tools{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.edit-form{display:grid;gap:8px;margin:16px 0;padding:12px;border:1px solid #35445a;border-radius:8px}
+.edit-form label{font-size:12px;color:#a6bad1;font-weight:600}
+.edit-form textarea,.edit-form input{font:inherit;background:#10151e;color:inherit;border:1px solid #35445a;border-radius:5px;padding:8px;min-width:0;width:100%}
+.edit-form .node-tools{margin:0;flex-wrap:nowrap}
+.edit-form .node-tools input{flex:1}
+.edit-form textarea{font-family:ui-monospace,monospace;resize:vertical}
+.dirty{color:#e2bb79}
+.react-flow__handle{opacity:1;background:#7d9bbd;border:1px solid #172231;width:9px;height:9px}
+.react-flow__handle.connectingfrom,.react-flow__handle.connectingto{background:#78b7ff}

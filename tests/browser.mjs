@@ -21,15 +21,15 @@ try {
   await mkdir('artifacts', { recursive: true });
   await page.goto(url);
   await page.locator('input[webkitdirectory]').setInputFiles(resolve('openspec'));
-  await page.getByText('1 capabilities · 1 active changes', { exact: true }).waitFor();
+  await page.getByText('1 capabilities · 2 active changes', { exact: true }).waitFor();
   const graphNodes = page.locator('.react-flow__node');
   const select = page.getByRole('combobox', { name: 'Graph view' });
   async function waitForGraph(count) {
     await page.waitForFunction(n => document.querySelectorAll('.react-flow__node').length === n, count);
     await page.waitForTimeout(500);
   }
-  await waitForGraph(5);
-  assert.equal(await page.locator('.react-flow__edge').count(), 5);
+  await waitForGraph(6);
+  assert.equal(await page.locator('.react-flow__edge').count(), 7);
   await page.screenshot({path:'artifacts/01-overview.png'});
   await select.selectOption('capability:markdown-preview');
   await waitForGraph(11);
@@ -47,6 +47,33 @@ try {
   await added.click();
   await page.getByRole('heading',{name:'Requirement: Show affected capabilities',exact:true}).waitFor();
   await page.screenshot({path:'artifacts/04-delta.png'});
+  await select.selectOption('capability:markdown-preview');
+  await waitForGraph(11);
+  await graphNodes.filter({hasText:'Requirement: Build a graph'}).click();
+  await page.getByRole('button',{name:'Collapse children',exact:true}).click();
+  await waitForGraph(10);
+  await page.getByRole('button',{name:'Expand children',exact:true}).click();
+  await waitForGraph(11);
+  await page.getByRole('button',{name:'Edit section',exact:true}).click();
+  await page.getByLabel('Section Markdown').fill('The application SHALL render an editable graph.');
+  await page.getByRole('button',{name:'Save section',exact:true}).click();
+  await page.getByText('The application SHALL render an editable graph.',{exact:true}).waitFor();
+  await page.getByLabel('Link to node').selectOption({label:'specs/markdown-preview/spec.md · Requirement: Inspect sections'});
+  await page.getByRole('button',{name:'Add Markdown link',exact:true}).click();
+  await page.locator('.detail').getByRole('link',{name:'Requirement: Inspect sections'}).waitFor();
+  await page.screenshot({path:'artifacts/05-editor-link.png'});
+  await page.getByLabel('New child section').fill('Scenario: Additional example');
+  await page.getByRole('button',{name:'Add child',exact:true}).click();
+  await waitForGraph(12);
+  await page.getByRole('heading',{name:'Scenario: Additional example',exact:true}).waitFor();
+  await page.screenshot({path:'artifacts/06-child-section.png'});
+  await select.selectOption('overview');
+  await waitForGraph(6);
+  await graphNodes.filter({hasText:'Current specs'}).click();
+  await page.getByLabel('New capability (draft)').fill('test-module');
+  await page.getByRole('button',{name:'Create capability',exact:true}).click();
+  await page.getByRole('heading',{name:'test-module',exact:true}).waitFor();
+  await page.screenshot({path:'artifacts/07-new-capability.png'});
   assert.deepEqual(errors, [], 'No uncaught browser errors');
   console.log('PASS: imported the repository openspec directory; overview, capability, change, and delta navigation verified.');
 } finally {

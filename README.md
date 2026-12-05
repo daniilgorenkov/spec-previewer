@@ -44,8 +44,16 @@ Capability paths may be nested. Missing artifacts are allowed. Archive folders, 
 
 The overview shows containment edges and change-to-capability edges inferred **only** from delta file paths. A delta without a corresponding current spec is displayed under "No current spec"; this does not assert that the capability is valid or new. The detailed view uses Markdown headings and distinguishes Requirement/Scenario headings and ADDED/MODIFIED/REMOVED/RENAMED groups. For modified/removed requirements, a unique current requirement with the same case-sensitive name after whitespace normalization can be opened from the delta. RENAMED is displayed but not resolved. Task counts come from Markdown list items beginning with checkbox markers (not fenced examples).
 
-Explicit same-file Markdown links are directed reference edges; identical anchors in different files are distinct. Relative cross-file links, schema evaluation, OpenSpec validation and delta application are not implemented. Graph hierarchy is document structure, not inferred software dependencies. No remote images are loaded.
+Explicit same-file Markdown links are directed reference edges; identical anchors in different files are distinct. Relative Markdown links to imported files are resolved; cross-view references are shown at overview level and in the inspector. Schema evaluation, OpenSpec validation and delta application are not implemented. Graph hierarchy is document structure, not inferred software dependencies. No remote images are loaded.
 
 ## Scope
 
-Read-only graph structure with editable Markdown source and per-file export. Node positions are not persisted. Later: graph-driven editing, module extraction, cross-file references, architecture diffs and OpenSpec validation.
+### Visual editor (v0.2)
+
+- Select a parent and collapse/expand its children; this only changes the view. Hidden nodes and their incident edges are omitted. Expand all restores them.
+- Edit a heading's direct body with **Edit section**. Existing descendants and unrelated sections remain intact.
+- Use **Add child** to insert a heading under a selected node, or select **Current specs** in overview to create a draft capability file. A new capability is an unvalidated current-spec scaffold, not an OpenSpec proposal.
+- Drag a connection from a node's handle to another Markdown-backed node, or use the **Link to node** selector (which can target other views). The source receives a standard Markdown link. These are references, not inferred dependencies.
+- Export each edited file and save it under the path shown in the inspector. In-memory edits remain marked until you reload; exporting does not prove they were saved. Opening another document prompts before discarding edited files.
+
+Positions and collapsed state are session-only. Direct file writes, moving/deleting headings, automatic link rewriting on rename, undo history, and OpenSpec validation remain future work.
