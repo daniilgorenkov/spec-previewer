@@ -46,24 +46,25 @@ export function addChild(source:string,parentAnchor:string|null,title:string):{s
   return {source:next,anchor:created.anchor};
 }
 
-function encodePath(path:string) {return path.split('/').map(encodeURIComponent).join('/');}
+function encodeComponent(value:string) {return encodeURIComponent(value).replace(/[!'()*]/g,ch=>'%'+ch.charCodeAt(0).toString(16).toUpperCase());}
+function encodePath(path:string) {return path.split('/').map(encodeComponent).join('/');}
 export function linkUrl(from:Location,to:Location) {
   if(from.path===to.path){
     if(to.anchor===null) throw new Error('A document root is not an anchor. Select a heading.');
-    return '#'+encodeURIComponent(to.anchor);
+    return '#'+encodeComponent(to.anchor);
   }
   const base=from.path.split('/').slice(0,-1), target=to.path.split('/');
   while(base.length&&target.length&&base[0]===target[0]){base.shift();target.shift();}
   const path='../'.repeat(base.length)+encodePath(target.join('/'));
-  return path+(to.anchor===null?'':'#'+encodeURIComponent(to.anchor));
+  return path+(to.anchor===null?'':'#'+encodeComponent(to.anchor));
 }
 export function addReference(source:string,from:Location,to:Location,label:string) {
   if(from.path===to.path&&from.anchor===to.anchor)throw new Error('Select a different target node.');
   const {section,spec}=locate(source,from.anchor);
   const url=linkUrl(from,to);
   const safeLabel=label.replace(/[\r\n]+/g,' ').replace(/[\\[\]<>]/g,'\\$&');
-  const reference='- Related: ['+safeLabel+']('+url.replace(/[()]/g,ch=>encodeURIComponent(ch))+')';
-  const normalizedUrl=url.replace(/[()]/g,ch=>encodeURIComponent(ch));
+  const reference='- Related: ['+safeLabel+']('+url+')';
+  const normalizedUrl=url;
   const existing=from.path===to.path
     ? spec.relations.some(r=>r.kind==='reference'&&r.source===section.id&&r.target==='heading:'+to.anchor)
     : spec.crossReferences?.some(r=>r.source===section.id&&r.url===normalizedUrl);

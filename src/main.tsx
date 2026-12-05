@@ -51,6 +51,12 @@ function App() {
 
   useEffect(()=>{directoryInput.current?.setAttribute('webkitdirectory','');},[]);
   useEffect(()=>{
+    if(!dirty.size)return;
+    const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
+    window.addEventListener('beforeunload',warn);
+    return()=>window.removeEventListener('beforeunload',warn);
+  },[dirty]);
+  useEffect(()=>{
     let cancelled=false;
     layoutSpec(displayed).then(result=>{
       if(cancelled)return;

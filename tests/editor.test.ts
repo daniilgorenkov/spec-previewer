@@ -35,6 +35,12 @@ describe('graph editing',()=>{
     expect(resolveRelativeReference(a,'../../../outside.md')).toBeNull();
     expect(buildOpenSpec({[a]:source}).views.get('capability:a')!.graph.unresolved).toHaveLength(1);
   });
+  it('encodes paths with unbalanced parentheses and Unicode',()=>{
+    const a='specs/a/spec.md', b='specs/модуль(/spec.md';
+    const source=addReference('# A',{path:a,anchor:'a'},{path:b,anchor:'b'},'B');
+    expect(source).toContain('%28/spec.md#b');
+    expect(buildOpenSpec({[a]:source,[b]:'# B'}).links).toHaveLength(1);
+  });
   it('resolves same-view links across change artifacts',()=>{
     const a='changes/c/proposal.md',b='changes/c/design.md';
     const source=addReference('# Why',{path:a,anchor:'why'},{path:b,anchor:'decisions'},'Decisions');

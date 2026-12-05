@@ -72,8 +72,15 @@ try {
   await graphNodes.filter({hasText:'Current specs'}).click();
   await page.getByLabel('New capability (draft)').fill('test-module');
   await page.getByRole('button',{name:'Create capability',exact:true}).click();
-  await page.getByRole('heading',{name:'test-module',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'test-module',exact:true,level:2}).waitFor();
   await page.screenshot({path:'artifacts/07-new-capability.png'});
+  await page.getByLabel('Link to node').selectOption({label:'specs/markdown-preview/spec.md · Requirement: Inspect sections'});
+  await page.getByRole('button',{name:'Add Markdown link',exact:true}).click();
+  await page.locator('.detail').getByRole('link',{name:'Requirement: Inspect sections'}).waitFor();
+  await page.screenshot({path:'artifacts/08-cross-file-link.png'});
+  await page.locator('.detail').getByRole('link',{name:'Requirement: Inspect sections'}).click();
+  await page.getByRole('heading',{name:'Requirement: Inspect sections',exact:true}).waitFor();
+  assert.equal(await select.inputValue(),'capability:markdown-preview');
   assert.deepEqual(errors, [], 'No uncaught browser errors');
   console.log('PASS: imported the repository openspec directory; overview, capability, change, and delta navigation verified.');
 } finally {
