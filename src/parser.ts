@@ -7,7 +7,7 @@ import type { RootContent } from 'mdast';
 
 export type SectionKind = 'project' | 'group' | 'capability' | 'change' | 'artifact' | 'delta' | 'requirement' | 'scenario' | 'section';
 export type DeltaOperation = 'ADDED' | 'MODIFIED' | 'REMOVED' | 'RENAMED';
-export type Section = { kind?: SectionKind; path?: string; scope?: string; targetScope?: string; targetId?: string; operation?: DeltaOperation; hiddenCount?: number; id: string; anchor: string; title: string; depth: number; parentId: string | null; body: string; start: number; end: number };
+export type Section = { kind?: SectionKind; path?: string; scope?: string; targetScope?: string; targetId?: string; operation?: DeltaOperation; hiddenCount?: number; id: string; anchor: string; title: string; depth: number; parentId: string | null; body: string; headingStart?: number; start: number; end: number };
 export type Relation = { id: string; source: string; target: string; kind: 'hierarchy' | 'reference' | 'affects'; label?: string };
 export type MarkdownReference = { source: string; url: string };
 export type Spec = { crossReferences?: MarkdownReference[]; sections: Section[]; relations: Relation[]; unresolved: { source: string; url: string }[] };
@@ -43,7 +43,7 @@ export function parseSpec(source: string, fileName = 'spec.md'): Spec {
       const title = toString(node);
       const anchor = slugger.slug(title);
       const id = 'heading:' + anchor;
-      current = { id, anchor, title, depth: node.depth, parentId: parent.id, body: '', start: node.position?.end.offset ?? start, end: source.length };
+      current = { id, anchor, title, depth: node.depth, parentId: parent.id, body: '', headingStart: start, start: node.position?.end.offset ?? start, end: source.length };
       sections.push(current);
       stack.push(current);
       relations.push({ id: 'tree:' + id, source: parent.id, target: id, kind: 'hierarchy' });
