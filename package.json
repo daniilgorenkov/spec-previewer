@@ -8,7 +8,9 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "preview": "vite preview",
-    "test:browser": "node tests/browser.mjs"
+    "test:browser": "node tests/browser.mjs",
+    "build:ide": "tsc --noEmit && vite build --config vite.ide.config.ts",
+    "package:ide": "npm run build:ide && cd extension && npx --yes @vscode/vsce@3.6.0 package --no-dependencies --allow-missing-repository --skip-license -o ../artifacts/spec-previewer-0.1.0.vsix"
   },
   "dependencies": {
     "@xyflow/react": "^12.8.0",
