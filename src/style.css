@@ -34,3 +34,16 @@ button.primary {background:#29476a;border-color:#5284b9}
 .detail{overflow-x:hidden}
 .react-flow__node .react-flow__handle{width:10px;height:10px;min-width:0;min-height:0;box-shadow:none}
 .react-flow__node .react-flow__handle:hover{background:#a9d1ff}
+
+.nested-workspace{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
+.nested-breadcrumbs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid #35445a}
+.nested-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,34%);flex:1;min-height:0}
+.nested-canvas{min-height:0;min-width:0}
+.nested-inspector{overflow:auto;padding:16px;min-width:0;overflow-wrap:anywhere}
+.nested-inspector pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+.nested-inspector small{color:#a6bad1}
+.react-flow__node-default.nested-focus{border-color:#a89ad5;background:#38304b}
+.react-flow__node-default.nested-module{border-color:#589c93}
+.react-flow__node-default.nested-scenario{border-style:dashed}
+.react-flow__node-default.nested-rule{border-color:#c89b52}
+@media(max-width:760px){.nested-grid{grid-template-columns:1fr;grid-template-rows:50% 50%}}

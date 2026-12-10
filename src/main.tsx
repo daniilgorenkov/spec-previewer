@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Background, Controls, MiniMap, ReactFlow, useNodesState, type ReactFlowInstance, type Node, type Edge, type Connection } from '@xyflow/react';
 import ReactMarkdown from 'react-markdown';
+import { NestedExplorer } from './nested-explorer';
 import { parseSpec } from './parser';
 import { layoutSpec } from './layout';
 import { buildOpenSpec, selectOpenSpecFiles, OVERVIEW, resolveRelativeReference, type ProjectFiles } from './openspec';
@@ -15,6 +16,7 @@ const demo: ProjectFiles = Object.fromEntries(Object.entries(import.meta.glob<st
 
 function App() {
   const [source,setSource]=useState(example);
+  const [nested,setNested]=useState(false);
   const [name,setName]=useState('spec.md');
   const [projectFiles,setProjectFiles]=useState<ProjectFiles|null>(demo);
   const [scope,setScope]=useState(OVERVIEW);
@@ -148,11 +150,12 @@ function App() {
         <input ref={fileInput} type="file" accept=".md,.markdown,text/markdown,text/plain" hidden onChange={e=>{const f=e.target.files?.[0];if(f)void loadFile(f);e.target.value='';}}/>
         <button className="primary" disabled={loading} onClick={()=>directoryInput.current?.click()}>{loading?'Reading…':'Open OpenSpec folder'}</button>
         <button disabled={loading} onClick={()=>fileInput.current?.click()}>Open Markdown</button>
-        <button disabled={editableSource===undefined} onClick={download}>Export .md</button>
+        <button disabled={!projectFiles} onClick={()=>setNested(v=>!v)}>{nested?'Classic view':'Nested explorer'}</button>
+        <button disabled={nested||editableSource===undefined} onClick={download}>Export .md</button>
       </div>
     </header>
     {(error||layoutError)&&<div role="alert" className="warning">{error||layoutError}</div>}
-    <section className="workspace">
+    {nested&&projectFiles?<NestedExplorer files={projectFiles}/>:<section className="workspace">
       <div className="graph" onDragOver={e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault();}} onDrop={e=>{if(!e.dataTransfer.files.length)return;e.preventDefault();const file=e.dataTransfer.files[0];if(/\.md$|\.markdown$/i.test(file.name))void loadFile(file);else setError('Use Open OpenSpec folder to import a directory.');}}>
         <div className="graphbar">
           {project?<><select aria-label="Graph view" value={view?scope:OVERVIEW} onChange={e=>changeView(e.target.value)}>{Array.from(project.views,([id,v])=><option key={id} value={id}>{v.title}</option>)}</select><span>{project.capabilityCount} capabilities · {project.changeCount} active changes</span></>:<strong>{name}</strong>}
@@ -216,7 +219,7 @@ function App() {
           {!!spec.unresolved.filter(r=>r.source===section.id).length&&<div className="warning">Unresolved links: {spec.unresolved.filter(r=>r.source===section.id).map(r=>r.url).join(', ')}</div>}
         </div>}
       </aside>
-    </section>
+    </section>}
     <footer>{dirty.size>0&&<strong className="dirty">{dirty.size} edited file(s) in memory · </strong>}Local browser session · No document upload · Export selected file to save edits{project?' · Archived changes excluded':''}</footer>
   </main>;
 }
