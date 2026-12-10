@@ -82,6 +82,22 @@ try {
   await page.locator('.detail').getByRole('link',{name:'Requirement: Inspect sections'}).click();
   await page.getByRole('heading',{name:'Requirement: Inspect sections',exact:true}).waitFor();
   assert.equal(await select.inputValue(),'capability:markdown-preview');
+  await page.reload();
+  await page.getByRole('button',{name:'Nested explorer',exact:true}).click();
+  const inspector=page.locator('.nested-inspector');
+  await inspector.getByRole('button',{name:'Current specs',exact:true}).click();
+  await inspector.getByRole('button',{name:'registration',exact:true}).click();
+  await inspector.getByRole('button',{name:'Registration',exact:true}).click();
+  await inspector.getByRole('button',{name:'Requirements',exact:true}).click();
+  await inspector.getByRole('button',{name:'Requirement: Create account',exact:true}).click();
+  await inspector.getByRole('button',{name:'Scenario: Duplicate email',exact:true}).waitFor();
+  await page.screenshot({path:'artifacts/09-nested-requirement.png'});
+  await inspector.getByRole('button',{name:'Scenario: Duplicate email',exact:true}).click();
+  await inspector.getByRole('heading',{name:'Scenario clauses',exact:true}).waitFor();
+  await inspector.getByText('Original source',{exact:false}).click();
+  await page.screenshot({path:'artifacts/10-nested-scenario.png'});
+  await page.getByRole('navigation',{name:'Specification breadcrumbs'}).getByRole('button',{name:'Requirement: Create account',exact:true}).click();
+  await inspector.getByRole('heading',{name:'Requirement: Create account',exact:true}).waitFor();
   assert.deepEqual(errors, [], 'No uncaught browser errors');
   console.log('PASS: imported the repository openspec directory; overview, capability, change, and delta navigation verified.');
 } finally {
