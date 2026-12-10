@@ -57,3 +57,7 @@ Explicit same-file Markdown links are directed reference edges; identical anchor
 - Export each edited file and save it under the path shown in the inspector. In-memory edits remain marked until you reload; exporting does not prove they were saved. Opening another document prompts before discarding edited files.
 
 Positions and collapsed state are session-only. Direct file writes, moving/deleting headings, automatic link rewriting on rename, undo history, and OpenSpec validation remain future work.
+
+## VS Code / VSCodium pilot
+
+Run `mkdir -p artifacts && npm run package:ide` after installing dependencies. Install the resulting VSIX using `code --install-extension artifacts/spec-previewer-0.1.0.vsix` or `codium --install-extension artifacts/spec-previewer-0.1.0.vsix`. Open a trusted local project containing `openspec/`, then run **Spec Previewer: Open Workspace** in the Command Palette. Select and open blocks, inspect scenarios and rules, and click Open in editor to reveal their source. Saved Markdown changes trigger refresh; unsaved buffers are not indexed. The pilot supports one local workspace folder per panel and does not modify files. Browser functionality remains separate.
