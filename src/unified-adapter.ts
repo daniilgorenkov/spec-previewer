@@ -12,7 +12,7 @@ export function adaptOpenSpec(files: ProjectFiles): SpecGraph {
   const add = (s: Section, parentId = s.parentId) => {
     const source: SourceRef | null = s.path && files[s.path] !== undefined
       ? {path:s.path,start:s.headingStart ?? s.start,end:s.depth===0?files[s.path].length:s.end,anchor:s.anchor||undefined} : null;
-    const node: SpecNode = {id:s.id,kind:s.kind==='capability'?'module':s.kind??'section',title:s.title,parentId,body:s.body,source,metadata:{scope:s.scope,operation:s.operation}};
+    const node: SpecNode = {id:s.id,kind:s.kind==='capability'?'module':s.kind??'section',title:s.title,parentId,body:source && s.depth===0 ? parseSpec(files[source.path],source.path).sections[0].body : s.body,source,metadata:{scope:s.scope,operation:s.operation}};
     if(source && s.depth>0) {
       node.bodySource={...source,start:s.start};
       const clauses: ScenarioContent['clauses']=[];
