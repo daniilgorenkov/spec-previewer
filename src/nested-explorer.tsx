@@ -2,10 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { ReactFlow, Background, Controls, type Node, type Edge, Position } from '@xyflow/react';
 import { adaptOpenSpec } from './unified-adapter';
-import { projectGraph, restoreFocus, type SpecGraph, type SpecNode } from './graph';
+import { projectGraph, restoreFocus, type SpecGraph, type SpecNode, type SourceRef } from './graph';
 import type { ProjectFiles } from './openspec';
 
-function Explorer({graph,files}:{graph:SpecGraph;files:ProjectFiles}) {
+function Explorer({graph,files,onReveal}:{graph:SpecGraph;files:ProjectFiles;onReveal?:(source:SourceRef)=>void}) {
   const previous=useRef(graph);
   const [focus,setFocus]=useState(graph.rootId);
   const [selected,setSelected]=useState<string|null>(null);
@@ -32,13 +32,14 @@ function Explorer({graph,files}:{graph:SpecGraph;files:ProjectFiles}) {
         {!!detail.scenario?.clauses.length&&<div><h3>Scenario clauses</h3>{detail.scenario.clauses.map((c,i)=><p key={i}><strong>{c.role.toUpperCase()}</strong> {c.text}</p>)}</div>}
         {hasChildren(detail.id)&&<div><h3>Inside this block</h3>{graph.nodes.filter(n=>n.parentId===detail.id).map(n=><button key={n.id} className="connection" onClick={()=>enter(n.id)}>{n.title}</button>)}</div>}
         {!!projection.externalEdges.length&&<div><h3>External connections</h3>{projection.externalEdges.map(e=>{const visible=new Set([projection.focus.id,...projection.children.map(n=>n.id)]);const target=graph.nodes.find(n=>n.id===(visible.has(e.source)?e.target:e.source));return target&&<button key={e.id} className="connection" onClick={()=>enter(target.id)}>{e.kind}: {target.title}</button>;})}</div>}
+        {detail.source&&onReveal&&<button onClick={()=>onReveal(detail.source!)}>Open in editor</button>}
         {detail.source&&<details><summary>Original source · {detail.source.path}:{detail.source.start}–{detail.source.end}</summary><pre>{files[detail.source.path]?.slice(detail.source.start,detail.source.end)}</pre></details>}
         {!!graph.diagnostics.length&&<details><summary>Diagnostics ({graph.diagnostics.length})</summary>{graph.diagnostics.map((d,i)=><p key={i}>{d.code}: {d.message}</p>)}</details>}
       </aside>
     </div>
   </section>;
 }
-export function NestedExplorer({files}:{files:ProjectFiles}) {
+export function NestedExplorer({files,onReveal}:{files:ProjectFiles;onReveal?:(source:SourceRef)=>void}) {
   const result=useMemo(()=>{try{return {graph:adaptOpenSpec(files),error:null};}catch(e){return {graph:null,error:String(e)};}},[files]);
-  return result.graph?<Explorer graph={result.graph} files={files}/>:<div role="alert" className="warning">{result.error}</div>;
+  return result.graph?<Explorer graph={result.graph} files={files} onReveal={onReveal}/>:<div role="alert" className="warning">{result.error}</div>;
 }

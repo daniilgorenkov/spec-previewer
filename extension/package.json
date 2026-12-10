@@ -1,0 +1,33 @@
+{
+  "name": "spec-previewer",
+  "displayName": "Spec Previewer",
+  "description": "Local interactive specification explorer",
+  "version": "0.1.0",
+  "publisher": "daniilgorenkov",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./extension.cjs",
+  "activationEvents": [
+    "onCommand:specPreviewer.open"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "specPreviewer.open",
+        "title": "Spec Previewer: Open Workspace"
+      }
+    ]
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  }
+}
