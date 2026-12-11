@@ -9,8 +9,10 @@
     "test": "vitest run",
     "preview": "vite preview",
     "test:browser": "node tests/browser.mjs",
-    "build:ide": "tsc --noEmit && vite build --config vite.ide.config.ts",
-    "package:ide": "npm run build:ide && cd extension && npx --yes @vscode/vsce@3.6.0 package --no-dependencies --allow-missing-repository --skip-license -o ../artifacts/spec-previewer-0.2.1.vsix"
+    "build:ide": "tsc --noEmit && vite build --config vite.ide.config.ts && vite build --config vite.host.config.ts",
+    "package:ide": "npm run build:ide && mkdir -p artifacts && cd extension && npx --yes @vscode/vsce@3.6.0 package --no-dependencies --allow-missing-repository --skip-license --out ../artifacts/",
+    "test:ide": "node tests/ide-browser.mjs",
+    "validate:architecture": "node --experimental-strip-types scripts/validate-architecture.mjs"
   },
   "dependencies": {
     "@xyflow/react": "^12.8.0",

@@ -1,29 +1,54 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArchitectureView } from './architecture-view';
+import { ManifestView, evidenceKey, type EvidenceReply } from './manifest-view';
+import { buildManifestWorkspace } from './manifest-workspace';
+import type { ArchitectureContract, Evidence } from './architecture-contract';
+import type { BoundDocument } from './specification-resolver';
 import type { ProjectFiles } from './openspec';
+import type { SourceRef } from './graph';
 import '@xyflow/react/dist/style.css';
 import './style.css';
 
 declare function acquireVsCodeApi(): {postMessage(message:unknown):void};
-const vscode=acquireVsCodeApi();
-function App(){
-  const [files,setFiles]=useState<ProjectFiles|null>(null);
-  const [error,setError]=useState('');
-  const [revision,setRevision]=useState(0);
+const vscode = acquireVsCodeApi();
+type Snapshot = {revision:number; files?:ProjectFiles; contract?:ArchitectureContract; documents?:Record<string,BoundDocument>; diagnostics?:string[]; manifestError?:string};
+
+function App() {
+  const [snapshot,setSnapshot] = useState<Snapshot>();
+  const [error,setError] = useState('');
+  const [evidence,setEvidence] = useState<Record<string,EvidenceReply & {revision:number}>>({});
   useEffect(()=>{
-    const receive=(event:MessageEvent)=>{
-      const m=event.data;
-      if(m?.type==='snapshot'){setFiles(m.files);setRevision(m.revision);setError('');}
-      if(m?.type==='error')setError(m.message);
+    const receive = (event:MessageEvent)=>{
+      const message = event.data;
+      if (message?.type==='snapshot') {setSnapshot(message);setEvidence({});setError('');}
+      if (message?.type==='error') setError(message.message);
+      if (message?.type==='evidence') setEvidence(previous=>({...previous,[message.key]:message}));
     };
     window.addEventListener('message',receive);
     vscode.postMessage({type:'ready'});
     return ()=>window.removeEventListener('message',receive);
   },[]);
-  return <main className="app"><header><div><h1>Spec Previewer</h1><p>Local workspace · Read-only</p></div><button onClick={()=>vscode.postMessage({type:'refresh'})}>Refresh</button></header>
-    {error&&<div role="alert" className="warning">{error}</div>}
-    {files&&Object.keys(files).length?<ArchitectureView files={files} onReveal={source=>vscode.postMessage({type:'reveal',source,revision})}/>:<p className="warning">{files?'No supported OpenSpec files found.':'Reading workspace…'}</p>}
+  const result = useMemo(()=>{
+    if (!snapshot?.contract) return undefined;
+    try { return {model:buildManifestWorkspace(snapshot.contract,snapshot.documents??{},snapshot.files??{})}; }
+    catch (error) { return {error:String(error)}; }
+  },[snapshot]);
+  const send = (type:string, fields:object = {})=>vscode.postMessage({type,revision:snapshot?.revision,...fields});
+  const reveal = (source:SourceRef)=>send('reveal',{source});
+  const diagnostic = snapshot?.manifestError ?? result?.error;
+  const notes = snapshot?.diagnostics ?? [];
+  const openSpecDiagnostic = result?.model?.diagnostic;
+  const currentEvidence = Object.fromEntries(Object.entries(evidence).filter(([,entry])=>entry.revision===snapshot?.revision));
+  return <main className="app">
+    <header><div><h1>Spec Previewer</h1><p>Local workspace · Read-only</p></div><button onClick={()=>send('refresh')}>Refresh</button></header>
+    {(error || diagnostic) && <div role="alert" className="warning">{error || diagnostic}</div>}
+    {(openSpecDiagnostic ? [...notes,openSpecDiagnostic] : notes).map(message=><div role="alert" className="warning" key={message}>{message}</div>)}
+    {diagnostic ? null : result?.model ? <ManifestView model={result.model} files={snapshot?.files??{}} onReveal={reveal}
+      onEvidence={(ref:Evidence)=>send('evidence',{ref,key:evidenceKey(ref)})} onRevealEvidence={source=>send('revealEvidence',{source})}
+      evidence={currentEvidence}/> : snapshot?.files && Object.keys(snapshot.files).length ?
+      <ArchitectureView files={snapshot.files} onReveal={source=>reveal({...source,path:'openspec/'+source.path})}/> :
+      <p className="warning">{snapshot?'No architecture manifest or supported OpenSpec files found.':'Reading workspace…'}</p>}
   </main>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);
