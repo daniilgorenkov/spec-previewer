@@ -60,7 +60,7 @@ Positions and collapsed state are session-only. Direct file writes, moving/delet
 
 ## VS Code / VSCodium workspace
 
-Run `npm run package:ide` after installing dependencies. Install the resulting VSIX using `code --install-extension artifacts/spec-previewer-0.2.1.vsix` or `codium --install-extension artifacts/spec-previewer-0.2.1.vsix`. Open a trusted local project containing `openspec/`, then run **Spec Previewer: Open Workspace** in the Command Palette. Select and open blocks, inspect scenarios and rules, and click Open in editor to reveal their source. Saved Markdown changes trigger refresh; unsaved buffers are not indexed. The pilot supports one local workspace folder per panel and does not modify files. Browser functionality remains separate.
+Run `npm run package:ide` after installing dependencies. Install the resulting VSIX using `code --install-extension artifacts/spec-previewer-0.3.0.vsix` or `codium --install-extension artifacts/spec-previewer-0.3.0.vsix`. Open a trusted local project containing `openspec/`, then run **Spec Previewer: Open Workspace** in the Command Palette. Select and open blocks, inspect scenarios and rules, and click Open in editor to reveal their source. Saved Markdown changes trigger refresh; unsaved buffers are not indexed. The pilot supports one local workspace folder per panel and does not modify files. Browser functionality remains separate.
 
 ### Architecture workspace
 
