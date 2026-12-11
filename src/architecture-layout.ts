@@ -1,10 +1,11 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
 import type { ElkNode } from 'elkjs/lib/elk-api';
-import type { OverlayNode, OverlayEdge } from './change-overlay';
 export type Point={x:number;y:number};
 export const NODE_WIDTH=240, NODE_HEIGHT=88;
-type Input={nodes:OverlayNode[];edges:OverlayEdge[]};
-export function analyzeArchitecture(input:Input){
+type LayoutNode = {id:string; kind:'current'|'pending'|'change'};
+type LayoutEdge = {source:string; target:string; kind:string; proposed:boolean};
+export type LayoutInput = {nodes:LayoutNode[]; edges:LayoutEdge[]};
+export function analyzeArchitecture(input:LayoutInput){
   const ids=input.nodes.filter(n=>n.kind==='current').map(n=>n.id).sort();
   const next=new Map(ids.map(id=>[id,new Set<string>()]));
   const weak=new Map(ids.map(id=>[id,new Set<string>()]));
@@ -37,7 +38,7 @@ export function analyzeArchitecture(input:Input){
   components.sort((a,b)=>Math.max(...b.map(n=>score.get(n)!))-Math.max(...a.map(n=>score.get(n)!))||a[0].localeCompare(b[0]));
   return {components,sccs,sccById,arcs,score,rank,order};
 }
-export async function layoutArchitecture(input:Input):Promise<{positions:Map<string,Point>;score:Map<string,number>;components:string[][]}>{
+export async function layoutArchitecture(input:LayoutInput):Promise<{positions:Map<string,Point>;score:Map<string,number>;components:string[][]}>{
   const analysis=analyzeArchitecture(input);
   const {components,sccs,sccById,arcs,score,order}=analysis;
   const elk=new ELK();
