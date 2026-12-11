@@ -1,0 +1,54 @@
+version: 1
+modules:
+  - id: search
+    name: Search Engine
+    origin: declared
+    evidence: []
+    specs:
+      - format: openspec
+        path: openspec/specs/search/spec.md
+      - format: markdown
+        path: docs/search-contract.md
+    implementation:
+      - path: src/search
+        kind: directory
+  - id: reranker
+    name: Reranker
+    parentId: search
+    origin: declared
+    evidence: []
+    specs: []
+    implementation:
+      - path: src/reranker.py
+        kind: file
+  - id: storage
+    name: Vector Storage
+    origin: declared
+    evidence: []
+    specs: []
+    implementation: []
+  - id: cache
+    name: Response Cache
+    origin: proposed
+    evidence: []
+    specs: []
+    implementation: []
+relations:
+  - id: search-reranker
+    source: search
+    target: reranker
+    type: calls
+    origin: declared
+    evidence: []
+  - id: search-storage
+    source: search
+    target: storage
+    type: reads_from
+    origin: declared
+    evidence: []
+  - id: search-cache
+    source: search
+    target: cache
+    type: depends_on
+    origin: proposed
+    evidence: []
