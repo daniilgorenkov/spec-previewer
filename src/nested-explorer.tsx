@@ -5,9 +5,9 @@ import { adaptOpenSpec } from './unified-adapter';
 import { projectGraph, restoreFocus, type SpecGraph, type SpecNode, type SourceRef } from './graph';
 import type { ProjectFiles } from './openspec';
 
-function Explorer({graph,files,onReveal}:{graph:SpecGraph;files:ProjectFiles;onReveal?:(source:SourceRef)=>void}) {
+function Explorer({graph,files,onReveal,initialFocus}:{graph:SpecGraph;files:ProjectFiles;onReveal?:(source:SourceRef)=>void;initialFocus?:string}) {
   const previous=useRef(graph);
-  const [focus,setFocus]=useState(graph.rootId);
+  const [focus,setFocus]=useState(initialFocus&&graph.nodes.some(n=>n.id===initialFocus)?initialFocus:graph.rootId);
   const [selected,setSelected]=useState<string|null>(null);
   const actualFocus=graph.nodes.some(n=>n.id===focus)?focus:restoreFocus(previous.current,graph,focus);
   useEffect(()=>{previous.current=graph;setFocus(actualFocus);},[graph,actualFocus]);
@@ -39,7 +39,7 @@ function Explorer({graph,files,onReveal}:{graph:SpecGraph;files:ProjectFiles;onR
     </div>
   </section>;
 }
-export function NestedExplorer({files,onReveal}:{files:ProjectFiles;onReveal?:(source:SourceRef)=>void}) {
+export function NestedExplorer({files,onReveal,initialFocus}:{files:ProjectFiles;onReveal?:(source:SourceRef)=>void;initialFocus?:string}) {
   const result=useMemo(()=>{try{return {graph:adaptOpenSpec(files),error:null};}catch(e){return {graph:null,error:String(e)};}},[files]);
-  return result.graph?<Explorer graph={result.graph} files={files} onReveal={onReveal}/>:<div role="alert" className="warning">{result.error}</div>;
+  return result.graph?<Explorer graph={result.graph} files={files} onReveal={onReveal} initialFocus={initialFocus}/>:<div role="alert" className="warning">{result.error}</div>;
 }
