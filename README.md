@@ -58,14 +58,12 @@ Explicit same-file Markdown links are directed reference edges; identical anchor
 
 Positions and collapsed state are session-only. Direct file writes, moving/deleting headings, automatic link rewriting on rename, undo history, and OpenSpec validation remain future work.
 
-## VS Code / VSCodium pilot
+## VS Code / VSCodium workspace
 
-Run `mkdir -p artifacts && npm run package:ide` after installing dependencies. Install the resulting VSIX using `code --install-extension artifacts/spec-previewer-0.2.1.vsix` or `codium --install-extension artifacts/spec-previewer-0.2.1.vsix`. Open a trusted local project containing `openspec/`, then run **Spec Previewer: Open Workspace** in the Command Palette. Select and open blocks, inspect scenarios and rules, and click Open in editor to reveal their source. Saved Markdown changes trigger refresh; unsaved buffers are not indexed. The pilot supports one local workspace folder per panel and does not modify files. Browser functionality remains separate.
+Run `npm run package:ide` after installing dependencies. Install the resulting VSIX using `code --install-extension artifacts/spec-previewer-0.2.1.vsix` or `codium --install-extension artifacts/spec-previewer-0.2.1.vsix`. Open a trusted local project containing `openspec/`, then run **Spec Previewer: Open Workspace** in the Command Palette. Select and open blocks, inspect scenarios and rules, and click Open in editor to reveal their source. Saved Markdown changes trigger refresh; unsaved buffers are not indexed. The pilot supports one local workspace folder per panel and does not modify files. Browser functionality remains separate.
 
-### Architecture overview (IDE v0.2.0)
+### Architecture workspace
 
-The IDE opens a shared canvas of current capabilities and active changes. Toggle all changes or individual changes; search highlights matching blocks. Click a connection to inspect its evidence, or double-click a block to drill down. Pending capabilities are not verified additions; requirement operations do not imply deletion of an entire module. Layout is a stable wide grid in this iteration. No inferred dependencies or delta application.
+Open a trusted workspace containing `architecture/architecture.yaml` and run **Spec Previewer: Open Workspace**. Navigate nested modules, inspect typed relationships and evidence, and open bound specifications in the native editor. The IDE can open architecture-only projects. Workspaces with only OpenSpec use the existing capability and change canvas.
 
-### Hierarchical layout (IDE v0.2.1)
-
-Connected current components use ELK layered coordinates with cycle condensation. Isolated modules remain isolated. Reference reach is a structural proxy, not proven influence; explicit dependency direction is reversed only for placement. Changes and pending modules are placed near targets without altering baseline coordinates. React Flow smoothstep edges approximate orthogonal routing; obstacle avoidance is not guaranteed. Filters are collapsed by default.
+Run `npm run validate:architecture` to validate the manifest and repository references. See [the workspace guide](docs/ARCHITECTURE_WORKSPACE.md) for binding coverage, delta mapping, and local file access.

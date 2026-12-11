@@ -24,6 +24,6 @@ Specification coverage counts non-proposed modules with at least one binding, no
 
 Discovery produces a candidate manifest, not an automatically accepted architecture. Review and explicit save precede approval. The manifest is the source of truth for declared architecture; Markdown is a future derived human-readable view, never a second editable source of truth. Drift detection and spec resolution are future layers.
 
-## Scope of this PR
+## Workspace integration
 
-Pure parser, validator, serializer, binding coverage and fixture. No file writes, UI migration, agent execution or automatic discovery. Existing OpenSpec graph and extension behavior are unchanged. See `examples/architecture/architecture.yaml` for a synthetic example.
+When the manifest is present, the IDE displays its modules and explicit relationships. Invalid manifests show diagnostics. An absent manifest keeps the OpenSpec-derived workspace. Bound documents can be inspected independently of architecture. The host resolves local file paths, and `npm run validate:architecture` checks repository references.
