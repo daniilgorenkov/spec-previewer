@@ -40,7 +40,88 @@ try{
  await page.getByRole('button',{name:'Open block',exact:true}).click();
  await page.getByRole('button',{name:'Back to architecture',exact:true}).waitFor();
  await page.getByRole('button',{name:'Open in editor',exact:true}).click();
- await page.waitForFunction(()=>window.sent.some(m=>m.type==='reveal'&&m.source.path==='specs/b/spec.md'));
+ await page.waitForFunction(()=>window.sent.some(m=>m.type==='reveal'&&m.source.path==='openspec/specs/b/spec.md'));
  assert.deepEqual(errors,[]);
  console.log('PASS: IDE bundle, overlay toggle, stable position and source reveal');
 }finally{await browser.close();}
+
+const {snapshotWorkspace}=await import('../extension/workspace-snapshot.cjs');
+const {parseArchitecture}=await import('../extension/generated/architecture-contract.cjs');
+const snapshot=await snapshotWorkspace(process.cwd(),parseArchitecture);
+const dogfood={contract:snapshot.contract,files:snapshot.files,documents:snapshot.documents,revision:2};
+assert.ok(dogfood.contract,'Dogfooding contract is available');
+const manifestBrowser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE});
+try {
+ const page=await manifestBrowser.newPage({viewport:{width:1600,height:1000}});
+ const errors=[];page.on('pageerror',error=>errors.push(error.message));
+ await page.route('http://preview.test/**',async route=>{
+  const url=route.request().url();
+  if(url.endsWith('/app.js'))return route.fulfill({contentType:'text/javascript',body:js});
+  if(url.endsWith('/style.css'))return route.fulfill({contentType:'text/css',body:css});
+  return route.fulfill({contentType:'text/html',body:'<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'nonce-test\'; style-src \'self\' \'unsafe-inline\';"><link rel="stylesheet" href="/style.css"><div id="root"></div><script type="module" nonce="test" src="/app.js"></script>'});
+ });
+ const evidence=await readFile('src/parser.ts','utf8');
+ await page.addInitScript(({dogfood,evidence})=>{
+  window.sent=[];
+  window.snapshot=dogfood;
+  window.deliver=()=>window.postMessage({type:'snapshot',...window.snapshot},'*');
+  window.acquireVsCodeApi=()=>({postMessage:m=>{
+   window.sent.push(m);
+   if(m.type==='ready'||m.type==='refresh') window.deliver();
+   if(m.type==='evidence') window.postMessage({type:'evidence',key:m.key,revision:m.revision,text:evidence.slice(0,1600)},'*');
+  }});
+ },{dogfood,evidence});
+ await page.goto('http://preview.test/');
+ const save=name=>page.screenshot({path:'artifacts/'+name+'.png'});
+ const node=id=>page.locator('.react-flow__node[data-id="'+id+'"]');
+ const inspector=page.locator('.nested-inspector');
+ await node('markdown-parser').waitFor();
+ await page.getByText('0 unresolved bindings').waitFor();
+ await save('13-manifest-overview');
+ await node('markdown-parser').click();
+ await inspector.getByRole('heading',{name:'Markdown parser',exact:true}).waitFor();
+ await save('14-manifest-module');
+ const binding=inspector.locator('summary').filter({hasText:'requirement-build-a-graph'});
+ await binding.click();
+ await inspector.getByRole('button',{name:'Open specification in editor'}).click();
+ await page.waitForFunction(()=>window.sent.some(m=>m.type==='reveal'&&m.revision===2&&m.source.path==='openspec/specs/markdown-preview/spec.md'&&m.source.start>0));
+ await save('15-specification-bindings');
+ await inspector.getByRole('button',{name:'Explore requirements'}).click();
+ await inspector.getByRole('button',{name:'Scenario: Heading and reference',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Back to architecture'}).click();
+ await node('markdown-parser').click();
+ await page.evaluate(()=>{window.snapshot={...window.snapshot,revision:3};window.deliver();});
+ await inspector.getByRole('heading',{name:'Markdown parser',exact:true}).waitFor();
+ await inspector.getByRole('button',{name:/OpenSpec project model → Markdown parser/}).click();
+ await inspector.getByRole('button',{name:'Read evidence'}).first().click();
+ await inspector.locator('pre').first().waitFor();
+ await save('16-relationship-evidence');
+ const coordinate=await node('markdown-parser').evaluate(el=>el.style.transform);
+ await page.getByLabel('Show changes').uncheck();
+ await node('change:visual-editor').waitFor({state:'detached'});
+ assert.equal(await node('markdown-parser').evaluate(el=>el.style.transform),coordinate);
+ await page.getByLabel('Show changes').check();
+ await node('change:visual-editor').click();
+ await inspector.getByRole('heading',{name:'visual-editor',exact:true}).waitFor();
+ await inspector.getByRole('button',{name:/ADDED: Requirement:/}).first().waitFor();
+ await save('17-manifest-changes');
+ await node('change:architecture-workspace').click();
+ await inspector.getByText('Unmapped · No supported capability delta found.').waitFor();
+ await page.evaluate(()=>{window.snapshot={revision:4,files:{},contract:{version:1,relations:[],modules:[
+  {id:'root',name:'Architecture only',origin:'declared',specs:[],implementation:[],evidence:[]},
+  {id:'subsystem',name:'Nested component',parentId:'root',origin:'declared',specs:[],implementation:[],evidence:[]},
+ ]}};window.deliver();});
+ await node('root').waitFor();
+ await save('18-architecture-only');
+ await node('root').click();
+ await inspector.getByRole('button',{name:'Open subsystem',exact:true}).click();
+ await node('subsystem').waitFor();
+ await page.getByRole('button',{name:'Hide inspector'}).click();
+ await inspector.waitFor({state:'detached'});
+ await page.evaluate(()=>{window.snapshot={revision:5,manifestError:'architecture/architecture.yaml — architecture.version: unsupported version'};window.deliver();});
+ await page.getByRole('alert').getByText(/unsupported version/).waitFor();
+ assert.equal(await page.locator('.react-flow__node').count(),0);
+ await save('19-validation-diagnostics');
+ assert.deepEqual(errors,[]);
+ console.log('PASS: manifest dogfooding, bindings, relationships, evidence, refresh, deltas, and architecture-only diagnostics');
+} finally { await manifestBrowser.close(); }

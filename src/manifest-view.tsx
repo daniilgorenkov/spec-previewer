@@ -119,7 +119,7 @@ export function ManifestView(props:Props) {
         {error ? <p role="alert">{error}</p> : !layout ? <p>Arranging architecture…</p> :
           nodes.length===0 ? <p>No components in this view.</p> :
           <ReactFlow nodes={nodes} edges={edges} fitView fitViewOptions={{padding:.15,maxZoom:1}} minZoom={.05}
-            nodesConnectable={false} nodesDraggable={false} colorMode="dark"
+            nodesConnectable={false} nodesDraggable={false} zoomOnDoubleClick={false} colorMode="dark"
             onNodeClick={(_,target)=>{const change=active.find(item=>item.canvasId===target.id);if(change)selectChange(change.id);else selectModule(target.id);}}
             onNodeDoubleClick={(_,target)=>{if(model.children.get(target.id)?.length)enter(target.id);}}
             onEdgeClick={(_,target)=>{

@@ -25,6 +25,12 @@ describe('architecture layout',()=>{
   expect(p.get('a')!.y).toBe(p.get('b')!.y);
   expect(p.get('c')!.y).toBeGreaterThan(p.get('a')!.y);
  });
+ it('packs a large cycle into multiple rows without overlap',async()=>{
+  const ids = Array.from({length:10},(_,i)=>'module-'+i);
+  const {positions} = await layoutArchitecture({nodes:ids.map(id=>node(id)),edges:ids.map((id,i)=>edge(id,ids[(i+1)%ids.length]))});
+  expect(new Set([...positions.values()].map(point=>point.y)).size).toBeGreaterThan(1);
+  expect(new Set([...positions.values()].map(point=>point.x+':'+point.y)).size).toBe(ids.length);
+ });
  it('keeps current coordinates stable and places changes nearby without overlaps',async()=>{
   const base=await layoutArchitecture(input);
   const extended={nodes:[...input.nodes,node('change','change'),node('new','pending')],edges:[...input.edges,edge('change','a','affects',true),edge('change','new','affects',true)]};
