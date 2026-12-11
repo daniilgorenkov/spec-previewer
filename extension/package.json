@@ -2,7 +2,7 @@
   "name": "spec-previewer",
   "displayName": "Spec Previewer",
   "description": "Local interactive specification explorer",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "daniilgorenkov",
   "engines": {
     "vscode": "^1.90.0"
