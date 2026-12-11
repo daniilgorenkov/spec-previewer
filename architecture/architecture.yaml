@@ -290,7 +290,7 @@ modules:
     evidence:
       - { path: extension/workspace-files.cjs, startLine: 9, endLine: 37 }
       - { path: extension/workspace-files.cjs, startLine: 39, endLine: 75 }
-      - { path: tests/workspace-files.test.mjs, startLine: 36, endLine: 46 }
+      - { path: tests/workspace-files.test.mjs, startLine: 36, endLine: 49 }
     specs: []
     implementation:
       - { path: extension/workspace-files.cjs, kind: file }

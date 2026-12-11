@@ -40,9 +40,10 @@ test('rejects traversal, directory symlinks, and oversize files',async()=>{
   await symlink(external,join(root,'external'),'dir');
   await expect(readWorkspaceFile(root,'../notes.md')).rejects.toThrow('workspace-relative');
   await expect(readWorkspaceFile(root,'external/notes.md')).rejects.toThrow('Symbolic links');
+  await symlink(join(external,'notes.md'),join(root,'notes.md'));
+  await expect(readWorkspaceFile(root,'notes.md')).rejects.toThrow('Symbolic links');
   await writeFile(join(root,'large.md'),Buffer.alloc(2*1024*1024+1));
   await expect(readWorkspaceFile(root,'large.md')).rejects.toThrow('size limit');
   expect(evidenceRange('a\r\nb\r\n',2,2)).toEqual({start:3,end:6});
   expect(()=>evidenceRange('a\n',2,2)).toThrow('outside');
 });
-
