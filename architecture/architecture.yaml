@@ -8,6 +8,7 @@ modules:
     origin: discovered
     evidence:
       - { path: src/parser.ts, startLine: 15, endLine: 67 }
+      - { path: tests/parser.test.ts, startLine: 4, endLine: 26 }
     specs:
       - format: openspec
         path: openspec/specs/markdown-preview/spec.md
@@ -21,6 +22,7 @@ modules:
     evidence:
       - { path: src/openspec.ts, startLine: 17, endLine: 55 }
       - { path: src/openspec.ts, startLine: 101, endLine: 206 }
+      - { path: tests/openspec.test.ts, startLine: 14, endLine: 49 }
     specs:
       - format: openspec
         path: openspec/changes/open-project-preview/specs/markdown-preview/spec.md
@@ -40,6 +42,7 @@ modules:
     evidence:
       - { path: src/graph.ts, startLine: 1, endLine: 81 }
       - { path: src/graph.ts, startLine: 90, endLine: 124 }
+      - { path: tests/graph.test.ts, startLine: 19, endLine: 63 }
     specs:
       - format: markdown
         path: docs/GRAPH_CONTRACT.md
@@ -60,6 +63,7 @@ modules:
     evidence:
       - { path: src/unified-adapter.ts, startLine: 8, endLine: 54 }
       - { path: src/unified-adapter.ts, startLine: 56, endLine: 89 }
+      - { path: tests/unified-adapter.test.ts, startLine: 8, endLine: 30 }
     specs:
       - format: markdown
         path: docs/GRAPH_CONTRACT.md
@@ -73,6 +77,7 @@ modules:
     evidence:
       - { path: src/editor.ts, startLine: 7, endLine: 47 }
       - { path: src/editor.ts, startLine: 51, endLine: 107 }
+      - { path: tests/editor.test.ts, startLine: 6, endLine: 63 }
     specs:
       - format: openspec
         path: openspec/changes/visual-editor/specs/markdown-preview/spec.md
@@ -97,6 +102,7 @@ modules:
       - { path: src/main.tsx, startLine: 39, endLine: 52 }
       - { path: src/main.tsx, startLine: 75, endLine: 135 }
       - { path: src/main.tsx, startLine: 145, endLine: 184 }
+      - { path: tests/browser.mjs, startLine: 23, endLine: 99 }
     specs:
       - format: openspec
         path: openspec/specs/markdown-preview/spec.md
@@ -143,6 +149,7 @@ modules:
     evidence:
       - { path: src/layout.ts, startLine: 1, endLine: 12 }
       - { path: src/main.tsx, startLine: 61, endLine: 69 }
+      - { path: tests/browser.mjs, startLine: 29, endLine: 41 }
     specs:
       - format: openspec
         path: openspec/specs/markdown-preview/spec.md
@@ -157,6 +164,7 @@ modules:
       - { path: src/nested-explorer.tsx, startLine: 8, endLine: 44 }
       - { path: src/main.tsx, startLine: 153, endLine: 158 }
       - { path: src/manifest-view.tsx, startLine: 94, endLine: 97 }
+      - { path: tests/browser.mjs, startLine: 83, endLine: 100 }
     specs:
       - format: markdown
         path: docs/GRAPH_CONTRACT.md
@@ -170,6 +178,7 @@ modules:
     evidence:
       - { path: src/architecture.ts, startLine: 24, endLine: 60 }
       - { path: src/architecture.ts, startLine: 63, endLine: 96 }
+      - { path: tests/architecture.test.ts, startLine: 14, endLine: 56 }
     specs:
       - format: markdown
         path: docs/ARCHITECTURE_PROJECTION.md
@@ -184,6 +193,7 @@ modules:
     evidence:
       - { path: src/change-overlay.ts, startLine: 8, endLine: 50 }
       - { path: src/change-overlay.ts, startLine: 52, endLine: 64 }
+      - { path: tests/change-overlay.test.ts, startLine: 11, endLine: 35 }
     specs:
       - format: openspec
         path: openspec/changes/open-project-preview/specs/markdown-preview/spec.md
@@ -209,6 +219,7 @@ modules:
     origin: discovered
     evidence:
       - { path: src/ide-webview.tsx, startLine: 13, endLine: 49 }
+      - { path: tests/ide-browser.mjs, startLine: 81, endLine: 99 }
     specs: []
     implementation:
       - { path: src/ide-webview.tsx, kind: file }
@@ -222,6 +233,7 @@ modules:
       - { path: src/manifest-view.tsx, startLine: 38, endLine: 116 }
       - { path: src/manifest-view.tsx, startLine: 122, endLine: 184 }
       - { path: src/architecture-view.tsx, startLine: 11, endLine: 45 }
+      - { path: tests/ide-browser.mjs, startLine: 78, endLine: 125 }
     specs: []
     implementation:
       - { path: src/architecture-view.tsx, kind: file }
@@ -278,6 +290,7 @@ modules:
     evidence:
       - { path: extension/workspace-files.cjs, startLine: 9, endLine: 37 }
       - { path: extension/workspace-files.cjs, startLine: 39, endLine: 75 }
+      - { path: tests/workspace-files.test.mjs, startLine: 36, endLine: 46 }
     specs: []
     implementation:
       - { path: extension/workspace-files.cjs, kind: file }
@@ -289,6 +302,7 @@ modules:
     evidence:
       - { path: extension/workspace-snapshot.cjs, startLine: 7, endLine: 40 }
       - { path: extension/workspace-snapshot.cjs, startLine: 42, endLine: 66 }
+      - { path: tests/workspace-files.test.mjs, startLine: 20, endLine: 34 }
     specs: []
     implementation:
       - { path: extension/workspace-snapshot.cjs, kind: file }
@@ -298,6 +312,7 @@ modules:
     origin: discovered
     evidence:
       - { path: src/architecture-adapter.ts, startLine: 3, endLine: 41 }
+      - { path: tests/manifest-workspace.test.ts, startLine: 29, endLine: 37 }
     specs: []
     implementation:
       - { path: src/architecture-adapter.ts, kind: file }
@@ -318,6 +333,7 @@ modules:
     origin: discovered
     evidence:
       - { path: src/specification-resolver.ts, startLine: 5, endLine: 21 }
+      - { path: tests/manifest-workspace.test.ts, startLine: 39, endLine: 47 }
     specs: []
     implementation:
       - { path: src/specification-resolver.ts, kind: file }
@@ -328,6 +344,7 @@ modules:
     origin: discovered
     evidence:
       - { path: src/manifest-changes.ts, startLine: 5, endLine: 28 }
+      - { path: tests/manifest-workspace.test.ts, startLine: 49, endLine: 62 }
     specs: []
     implementation:
       - { path: src/manifest-changes.ts, kind: file }
@@ -339,6 +356,7 @@ modules:
     evidence:
       - { path: scripts/validate-architecture.mjs, startLine: 6, endLine: 56 }
       - { path: scripts/validate-architecture.mjs, startLine: 58, endLine: 73 }
+      - { path: tests/architecture-cli.test.mjs, startLine: 7, endLine: 20 }
     specs: []
     implementation:
       - { path: scripts/validate-architecture.mjs, kind: file }
