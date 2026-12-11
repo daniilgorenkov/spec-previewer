@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "test:browser": "node tests/browser.mjs",
     "build:ide": "tsc --noEmit && vite build --config vite.ide.config.ts",
-    "package:ide": "npm run build:ide && cd extension && npx --yes @vscode/vsce@3.6.0 package --no-dependencies --allow-missing-repository --skip-license -o ../artifacts/spec-previewer-0.2.0.vsix"
+    "package:ide": "npm run build:ide && cd extension && npx --yes @vscode/vsce@3.6.0 package --no-dependencies --allow-missing-repository --skip-license -o ../artifacts/spec-previewer-0.2.1.vsix"
   },
   "dependencies": {
     "@xyflow/react": "^12.8.0",
