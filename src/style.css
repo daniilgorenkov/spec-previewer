@@ -57,3 +57,8 @@ button.primary {background:#29476a;border-color:#5284b9}
 .architecture-change{background:#332b20!important}.architecture-pending{background:#302842!important}
 .architecture-filters{padding:7px 14px;border-bottom:1px solid #35445a}.architecture-filters summary{cursor:pointer}.architecture-filters .architecture-toolbar{border:0;padding:8px 0}
 .architecture-legend{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:11px}.architecture-legend i{width:9px;height:9px;border-radius:2px;display:inline-block}
+
+.architecture-inspector-hidden{grid-template-columns:minmax(0,1fr)}
+.nested-inspector details{margin:8px 0;overflow-wrap:anywhere}
+.nested-inspector details summary{cursor:pointer}
+.nested-inspector article{margin:8px 0;overflow-wrap:anywhere}

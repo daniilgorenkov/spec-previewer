@@ -2,7 +2,8 @@ import React,{useEffect,useMemo,useState} from 'react';
 import {ReactFlow,Background,Controls,MarkerType,Position,type Node,type Edge} from '@xyflow/react';
 import {adaptOpenSpec} from './unified-adapter';
 import {buildOverlay} from './change-overlay';
-import {layoutArchitecture,NODE_WIDTH,NODE_HEIGHT} from './architecture-layout';
+import {NODE_WIDTH,NODE_HEIGHT} from './architecture-layout';
+import {useArchitectureLayout} from './use-architecture-layout';
 import {NestedExplorer} from './nested-explorer';
 import type {SourceRef} from './graph';
 import type {ProjectFiles} from './openspec';
@@ -18,13 +19,7 @@ export function ArchitectureView({files,onReveal}:{files:ProjectFiles;onReveal?:
   const changes=graph.nodes.filter(n=>n.kind==='change');
   const overlay=useMemo(()=>buildOverlay(graph,new Set(show?graph.nodes.filter(n=>n.kind==='change'&&!excluded.includes(n.id)).map(n=>n.id):[])),[graph,show,excluded]);
   const all=useMemo(()=>buildOverlay(graph),[graph]);
-  const [layout,setLayout]=useState<Awaited<ReturnType<typeof layoutArchitecture>>|null>(null);
-  const [layoutError,setLayoutError]=useState('');
-  useEffect(()=>{
-    let active=true;setLayout(null);setLayoutError('');
-    layoutArchitecture(all).then(result=>{if(active)setLayout(result);}).catch(error=>{if(active)setLayoutError(String(error));});
-    return ()=>{active=false;};
-  },[all]);
+  const {layout,error:layoutError}=useArchitectureLayout(all);
   const positions=layout?.positions;
   const nodes:Node[]=overlay.nodes.map(n=>{
     const impact=overlay.impacts.filter(i=>i.moduleId===n.id);
