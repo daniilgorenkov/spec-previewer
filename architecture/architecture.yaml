@@ -1,0 +1,574 @@
+# Candidate recovered from repository source for human review.
+# OpenSpec anchors identify requirement headings. Change paths are active deltas.
+# Markdown bindings include design contracts where no OpenSpec requirement exists.
+version: 1
+modules:
+  - id: markdown-parser
+    name: Markdown parser
+    description: "Parses headings, direct source slices, anchors, and explicit links into a section graph."
+    origin: discovered
+    evidence:
+      - { path: src/parser.ts, startLine: 15, endLine: 67 }
+    specs:
+      - format: openspec
+        path: openspec/specs/markdown-preview/spec.md
+        anchor: requirement-build-a-graph
+    implementation:
+      - { path: src/parser.ts, kind: file }
+
+  - id: openspec-project
+    name: OpenSpec project model
+    description: "Selects supported local artifact paths and builds overview and scoped graphs, delta impacts, task counts, and relative references."
+    origin: discovered
+    evidence:
+      - { path: src/openspec.ts, startLine: 17, endLine: 55 }
+      - { path: src/openspec.ts, startLine: 101, endLine: 206 }
+    specs:
+      - format: openspec
+        path: openspec/changes/open-project-preview/specs/markdown-preview/spec.md
+        anchor: requirement-import-openspec-project
+      - format: openspec
+        path: openspec/changes/open-project-preview/specs/markdown-preview/spec.md
+        anchor: requirement-show-affected-capabilities
+      - format: openspec
+        path: openspec/changes/open-project-preview/specs/markdown-preview/spec.md
+        anchor: requirement-inspect-scoped-graphs
+    implementation:
+      - { path: src/openspec.ts, kind: file }
+
+  - id: spec-graph
+    name: Unified specification graph
+    description: "Defines the format-neutral graph and source spans, validates graph invariants, and provides focus projection and restoration."
+    origin: discovered
+    evidence:
+      - { path: src/graph.ts, startLine: 1, endLine: 81 }
+      - { path: src/graph.ts, startLine: 90, endLine: 124 }
+    specs:
+      - format: markdown
+        path: docs/GRAPH_CONTRACT.md
+        anchor: contract
+      - format: markdown
+        path: docs/GRAPH_CONTRACT.md
+        anchor: identity
+      - format: markdown
+        path: docs/GRAPH_CONTRACT.md
+        anchor: navigation-projection
+    implementation:
+      - { path: src/graph.ts, kind: file }
+
+  - id: openspec-adapter
+    name: OpenSpec to unified graph adapter
+    parentId: openspec-project
+    description: "Converts scoped views to a canonical graph with source spans, explicit clauses and rules, edge evidence, and unresolved-reference diagnostics."
+    origin: discovered
+    evidence:
+      - { path: src/unified-adapter.ts, startLine: 8, endLine: 54 }
+      - { path: src/unified-adapter.ts, startLine: 56, endLine: 89 }
+    specs:
+      - format: markdown
+        path: docs/GRAPH_CONTRACT.md
+        anchor: openspec-mapping
+    implementation:
+      - { path: src/unified-adapter.ts, kind: file }
+
+  - id: markdown-editor
+    name: Markdown editing operations
+    description: "Implements in-memory source transformations for heading bodies, child headings, links and capability drafts, plus view-only subtree collapse."
+    origin: discovered
+    evidence:
+      - { path: src/editor.ts, startLine: 7, endLine: 47 }
+      - { path: src/editor.ts, startLine: 51, endLine: 107 }
+    specs:
+      - format: openspec
+        path: openspec/changes/visual-editor/specs/markdown-preview/spec.md
+        anchor: requirement-collapse-graph-subtrees
+      - format: openspec
+        path: openspec/changes/visual-editor/specs/markdown-preview/spec.md
+        anchor: requirement-edit-a-section
+      - format: openspec
+        path: openspec/changes/visual-editor/specs/markdown-preview/spec.md
+        anchor: requirement-create-headings-and-draft-capabilities
+      - format: openspec
+        path: openspec/changes/visual-editor/specs/markdown-preview/spec.md
+        anchor: requirement-create-references
+    implementation:
+      - { path: src/editor.ts, kind: file }
+
+  - id: browser-preview
+    name: Browser development harness
+    description: "Loads local Markdown or OpenSpec files, renders and edits documents in memory, exports Markdown, and offers classic and nested views."
+    origin: discovered
+    evidence:
+      - { path: index.html, startLine: 1, endLine: 1 }
+      - { path: src/main.tsx, startLine: 39, endLine: 52 }
+      - { path: src/main.tsx, startLine: 75, endLine: 135 }
+      - { path: src/main.tsx, startLine: 145, endLine: 184 }
+    specs:
+      - format: openspec
+        path: openspec/specs/markdown-preview/spec.md
+        anchor: requirement-import-local-markdown
+      - format: openspec
+        path: openspec/specs/markdown-preview/spec.md
+        anchor: requirement-build-a-graph
+      - format: openspec
+        path: openspec/specs/markdown-preview/spec.md
+        anchor: requirement-inspect-sections
+      - format: openspec
+        path: openspec/specs/markdown-preview/spec.md
+        anchor: requirement-edit-source-and-export
+      - format: openspec
+        path: openspec/changes/open-project-preview/specs/markdown-preview/spec.md
+        anchor: requirement-import-openspec-project
+      - format: openspec
+        path: openspec/changes/open-project-preview/specs/markdown-preview/spec.md
+        anchor: requirement-inspect-scoped-graphs
+      - format: openspec
+        path: openspec/changes/open-project-preview/specs/markdown-preview/spec.md
+        anchor: requirement-export-selected-source-file
+      - format: openspec
+        path: openspec/changes/visual-editor/specs/markdown-preview/spec.md
+        anchor: requirement-collapse-graph-subtrees
+      - format: openspec
+        path: openspec/changes/visual-editor/specs/markdown-preview/spec.md
+        anchor: requirement-edit-a-section
+      - format: openspec
+        path: openspec/changes/visual-editor/specs/markdown-preview/spec.md
+        anchor: requirement-create-headings-and-draft-capabilities
+      - format: openspec
+        path: openspec/changes/visual-editor/specs/markdown-preview/spec.md
+        anchor: requirement-create-references
+    implementation:
+      - { path: index.html, kind: file }
+      - { path: src/main.tsx, kind: file }
+      - { path: src/style.css, kind: file }
+
+  - id: classic-layout
+    name: Classic graph layout
+    parentId: browser-preview
+    description: "Positions the classic section graph with ELK and converts relations into styled React Flow edges."
+    origin: discovered
+    evidence:
+      - { path: src/layout.ts, startLine: 1, endLine: 12 }
+      - { path: src/main.tsx, startLine: 61, endLine: 69 }
+    specs:
+      - format: openspec
+        path: openspec/specs/markdown-preview/spec.md
+        anchor: requirement-build-a-graph
+    implementation:
+      - { path: src/layout.ts, kind: file }
+
+  - id: nested-explorer
+    name: Nested specification explorer
+    description: "Shared browser and IDE view for hierarchical drill-down, breadcrumbs, source inspection and optional editor reveal."
+    origin: discovered
+    evidence:
+      - { path: src/nested-explorer.tsx, startLine: 8, endLine: 44 }
+      - { path: src/main.tsx, startLine: 153, endLine: 158 }
+      - { path: src/architecture-view.tsx, startLine: 39, endLine: 40 }
+    specs:
+      - format: markdown
+        path: docs/GRAPH_CONTRACT.md
+        anchor: navigation-projection
+    implementation:
+      - { path: src/nested-explorer.tsx, kind: file }
+
+  - id: architecture-projection
+    name: Architecture baseline projection
+    description: "Projects source-backed current specification modules and explicit inter-module edges from the unified graph, preserving their evidence."
+    origin: discovered
+    evidence:
+      - { path: src/architecture.ts, startLine: 24, endLine: 60 }
+      - { path: src/architecture.ts, startLine: 63, endLine: 96 }
+    specs:
+      - format: markdown
+        path: docs/ARCHITECTURE_PROJECTION.md
+        anchor: implemented-contract
+    implementation:
+      - { path: src/architecture.ts, kind: file }
+
+  - id: change-overlay
+    name: Architecture change overlay
+    parentId: architecture-projection
+    description: "Combines the baseline with active changes, pending capabilities, delta operations and evidence-backed impact edges."
+    origin: discovered
+    evidence:
+      - { path: src/change-overlay.ts, startLine: 8, endLine: 50 }
+      - { path: src/change-overlay.ts, startLine: 52, endLine: 64 }
+    specs:
+      - format: openspec
+        path: openspec/changes/open-project-preview/specs/markdown-preview/spec.md
+        anchor: requirement-show-affected-capabilities
+    implementation:
+      - { path: src/change-overlay.ts, kind: file }
+
+  - id: ide-host
+    name: VS Code workspace host
+    description: "Registers the preview command, watches and reads trusted local OpenSpec files, publishes snapshots, and reveals validated source ranges in the editor."
+    origin: discovered
+    evidence:
+      - { path: extension/extension.cjs, startLine: 6, endLine: 41 }
+      - { path: extension/extension.cjs, startLine: 44, endLine: 98 }
+    specs: []
+    implementation:
+      - { path: extension, kind: directory }
+
+  - id: ide-webview
+    name: IDE webview shell
+    parentId: ide-host
+    description: "Handles revisioned snapshots and errors and sends ready, refresh and reveal messages from the read-only UI."
+    origin: discovered
+    evidence:
+      - { path: src/ide-webview.tsx, startLine: 8, endLine: 29 }
+      - { path: vite.ide.config.ts, startLine: 3, endLine: 3 }
+    specs: []
+    implementation:
+      - { path: src/ide-webview.tsx, kind: file }
+      - { path: src/style.css, kind: file }
+
+  - id: architecture-canvas
+    name: IDE architecture canvas
+    parentId: ide-webview
+    description: "Shows current specification modules and change overlays with hierarchical positioning, filters, evidence inspection and nested drill-down."
+    origin: discovered
+    evidence:
+      - { path: src/architecture-view.tsx, startLine: 9, endLine: 41 }
+      - { path: src/architecture-view.tsx, startLine: 41, endLine: 51 }
+    specs: []
+    implementation:
+      - { path: src/architecture-view.tsx, kind: file }
+
+  - id: architecture-layout
+    name: Hierarchical architecture layout
+    parentId: architecture-canvas
+    description: "Computes influence ranking, connected components, ELK positions, and overlay placement for the IDE canvas."
+    origin: discovered
+    evidence:
+      - { path: src/architecture-layout.ts, startLine: 1, endLine: 43 }
+      - { path: tests/architecture-layout.test.ts, startLine: 2, endLine: 2 }
+      - { path: src/architecture-view.tsx, startLine: 20, endLine: 27 }
+    specs: []
+    implementation:
+      - { path: src/architecture-layout.ts, kind: file }
+
+  - id: architecture-contract
+    name: Architecture manifest contract
+    description: "Parses, validates and serializes Architecture Contract v1 YAML and counts specification bindings. The application entry points do not load manifests."
+    origin: discovered
+    evidence:
+      - { path: src/architecture-contract.ts, startLine: 95, endLine: 132 }
+      - { path: tests/architecture-contract.test.ts, startLine: 14, endLine: 18 }
+    specs:
+      - format: markdown
+        path: docs/ARCHITECTURE_CONTRACT.md
+    implementation:
+      - { path: src/architecture-contract.ts, kind: file }
+
+  - id: delivery
+    name: Build, packaging and verification
+    description: "Builds the browser harness and IDE webview, packages the VS Code extension and runs repository verification in CI."
+    origin: discovered
+    evidence:
+      - { path: package.json, startLine: 6, endLine: 13 }
+      - { path: vite.ide.config.ts, startLine: 1, endLine: 3 }
+      - { path: .github/workflows/ci.yml, startLine: 10, endLine: 24 }
+    specs: []
+    implementation:
+      - { path: package.json, kind: file }
+      - { path: tsconfig.json, kind: file }
+      - { path: vite.config.ts, kind: file }
+      - { path: vite.ide.config.ts, kind: file }
+      - { path: .github/workflows/ci.yml, kind: file }
+      - { path: tests, kind: directory }
+
+relations:
+  - id: openspec-project-to-markdown-parser
+    source: openspec-project
+    target: markdown-parser
+    type: calls
+    description: "Parse each supported Markdown artifact before namespacing its sections."
+    origin: discovered
+    evidence:
+      - { path: src/openspec.ts, startLine: 78, endLine: 99 }
+
+  - id: openspec-adapter-to-openspec-project
+    source: openspec-adapter
+    target: openspec-project
+    type: calls
+    description: "Build the OpenSpec views and reuse their resolved project links."
+    origin: discovered
+    evidence:
+      - { path: src/unified-adapter.ts, startLine: 8, endLine: 10 }
+      - { path: src/unified-adapter.ts, startLine: 69, endLine: 78 }
+
+  - id: openspec-adapter-to-markdown-parser
+    source: openspec-adapter
+    target: markdown-parser
+    type: calls
+    description: "Recover document-root content and locate source sections for exact link evidence."
+    origin: discovered
+    evidence:
+      - { path: src/unified-adapter.ts, startLine: 12, endLine: 16 }
+      - { path: src/unified-adapter.ts, startLine: 62, endLine: 72 }
+
+  - id: openspec-adapter-to-spec-graph
+    source: openspec-adapter
+    target: spec-graph
+    type: calls
+    description: "Validate the assembled unified graph before returning it."
+    origin: discovered
+    evidence:
+      - { path: src/unified-adapter.ts, startLine: 83, endLine: 89 }
+
+  - id: markdown-editor-to-markdown-parser
+    source: markdown-editor
+    target: markdown-parser
+    type: calls
+    description: "Locate source ranges and validate edited heading structure by parsing Markdown."
+    origin: discovered
+    evidence:
+      - { path: src/editor.ts, startLine: 7, endLine: 47 }
+
+  - id: browser-preview-to-markdown-parser
+    source: browser-preview
+    target: markdown-parser
+    type: calls
+    description: "Parse the single-document preview."
+    origin: discovered
+    evidence:
+      - { path: src/main.tsx, startLine: 39, endLine: 42 }
+
+  - id: browser-preview-to-openspec-project
+    source: browser-preview
+    target: openspec-project
+    type: calls
+    description: "Build scoped views, select supported local files, and resolve relative links."
+    origin: discovered
+    evidence:
+      - { path: src/main.tsx, startLine: 39, endLine: 42 }
+      - { path: src/main.tsx, startLine: 80, endLine: 88 }
+      - { path: src/main.tsx, startLine: 191, endLine: 196 }
+
+  - id: browser-preview-to-markdown-editor
+    source: browser-preview
+    target: markdown-editor
+    type: calls
+    description: "Collapse visible subtrees and apply Markdown source edits."
+    origin: discovered
+    evidence:
+      - { path: src/main.tsx, startLine: 44, endLine: 46 }
+      - { path: src/main.tsx, startLine: 104, endLine: 125 }
+      - { path: src/main.tsx, startLine: 181, endLine: 184 }
+
+  - id: browser-preview-to-classic-layout
+    source: browser-preview
+    target: classic-layout
+    type: calls
+    description: "Lay out the displayed classic graph."
+    origin: discovered
+    evidence:
+      - { path: src/main.tsx, startLine: 61, endLine: 69 }
+
+  - id: browser-preview-to-nested-explorer
+    source: browser-preview
+    target: nested-explorer
+    type: calls
+    description: "Render the nested explorer in project mode."
+    origin: discovered
+    evidence:
+      - { path: src/main.tsx, startLine: 153, endLine: 158 }
+
+  - id: classic-layout-to-markdown-parser
+    source: classic-layout
+    target: markdown-parser
+    type: depends_on
+    description: "Accept the parser's section graph type at the layout boundary."
+    origin: discovered
+    evidence:
+      - { path: src/layout.ts, startLine: 1, endLine: 5 }
+
+  - id: nested-explorer-to-openspec-adapter
+    source: nested-explorer
+    target: openspec-adapter
+    type: calls
+    description: "Build the unified graph from the supplied project files."
+    origin: discovered
+    evidence:
+      - { path: src/nested-explorer.tsx, startLine: 42, endLine: 44 }
+
+  - id: nested-explorer-to-spec-graph
+    source: nested-explorer
+    target: spec-graph
+    type: calls
+    description: "Project the focused block and restore focus across graph refreshes."
+    origin: discovered
+    evidence:
+      - { path: src/nested-explorer.tsx, startLine: 8, endLine: 15 }
+
+  - id: architecture-projection-to-spec-graph
+    source: architecture-projection
+    target: spec-graph
+    type: calls
+    description: "Validate the canonical graph before projecting current modules."
+    origin: discovered
+    evidence:
+      - { path: src/architecture.ts, startLine: 30, endLine: 35 }
+
+  - id: change-overlay-to-architecture-projection
+    source: change-overlay
+    target: architecture-projection
+    type: calls
+    description: "Compute the current architecture baseline before adding change impacts."
+    origin: discovered
+    evidence:
+      - { path: src/change-overlay.ts, startLine: 8, endLine: 13 }
+
+  - id: change-overlay-to-spec-graph
+    source: change-overlay
+    target: spec-graph
+    type: depends_on
+    description: "Accept a unified graph and use its typed nodes, edges and source references."
+    origin: discovered
+    evidence:
+      - { path: src/change-overlay.ts, startLine: 1, endLine: 10 }
+      - { path: src/change-overlay.ts, startLine: 31, endLine: 50 }
+
+  - id: ide-host-to-ide-webview
+    source: ide-host
+    target: ide-webview
+    type: publishes_to
+    description: "Send revisioned workspace snapshots and read errors to the webview."
+    origin: discovered
+    evidence:
+      - { path: extension/extension.cjs, startLine: 57, endLine: 69 }
+      - { path: src/ide-webview.tsx, startLine: 14, endLine: 20 }
+
+  - id: ide-webview-to-ide-host
+    source: ide-webview
+    target: ide-host
+    type: publishes_to
+    description: "Request initial load, explicit refresh, and editor source reveal through the host message handler."
+    origin: discovered
+    evidence:
+      - { path: src/ide-webview.tsx, startLine: 20, endLine: 26 }
+      - { path: extension/extension.cjs, startLine: 75, endLine: 93 }
+
+  - id: ide-webview-to-architecture-canvas
+    source: ide-webview
+    target: architecture-canvas
+    type: calls
+    description: "Render the architecture canvas with the current snapshot and reveal callback."
+    origin: discovered
+    evidence:
+      - { path: src/ide-webview.tsx, startLine: 24, endLine: 26 }
+
+  - id: architecture-canvas-to-openspec-adapter
+    source: architecture-canvas
+    target: openspec-adapter
+    type: calls
+    description: "Adapt the snapshot into a unified graph for the canvas."
+    origin: discovered
+    evidence:
+      - { path: src/architecture-view.tsx, startLine: 9, endLine: 10 }
+
+  - id: architecture-canvas-to-change-overlay
+    source: architecture-canvas
+    target: change-overlay
+    type: calls
+    description: "Build both the filtered overlay and the full overlay used for stable positions."
+    origin: discovered
+    evidence:
+      - { path: src/architecture-view.tsx, startLine: 17, endLine: 29 }
+
+  - id: architecture-canvas-to-nested-explorer
+    source: architecture-canvas
+    target: nested-explorer
+    type: calls
+    description: "Open the shared nested explorer with the selected graph node and source reveal callback."
+    origin: discovered
+    evidence:
+      - { path: src/architecture-view.tsx, startLine: 37, endLine: 40 }
+
+  - id: architecture-layout-to-change-overlay
+    source: architecture-layout
+    target: change-overlay
+    type: depends_on
+    description: "Use the overlay node and edge types as the standalone layout input. This is a type-only dependency."
+    origin: discovered
+    evidence:
+      - { path: src/architecture-layout.ts, startLine: 1, endLine: 7 }
+
+  - id: nested-explorer-to-openspec-project
+    source: nested-explorer
+    target: openspec-project
+    type: depends_on
+    description: "Use the OpenSpec project file-map type at the explorer boundary."
+    origin: discovered
+    evidence:
+      - { path: src/nested-explorer.tsx, startLine: 6, endLine: 8 }
+
+  - id: ide-webview-to-openspec-project
+    source: ide-webview
+    target: openspec-project
+    type: depends_on
+    description: "Store the host snapshot using the OpenSpec project file-map type."
+    origin: discovered
+    evidence:
+      - { path: src/ide-webview.tsx, startLine: 4, endLine: 11 }
+
+  - id: architecture-canvas-to-openspec-project
+    source: architecture-canvas
+    target: openspec-project
+    type: depends_on
+    description: "Accept the OpenSpec project file-map type as canvas input."
+    origin: discovered
+    evidence:
+      - { path: src/architecture-view.tsx, startLine: 7, endLine: 10 }
+
+  - id: architecture-canvas-to-spec-graph
+    source: architecture-canvas
+    target: spec-graph
+    type: depends_on
+    description: "Use the unified graph source reference type for source reveal."
+    origin: discovered
+    evidence:
+      - { path: src/architecture-view.tsx, startLine: 6, endLine: 10 }
+
+  - id: delivery-to-browser-preview
+    source: delivery
+    target: browser-preview
+    type: depends_on
+    description: "Build the browser bundle from the HTML and browser entry point."
+    origin: discovered
+    evidence:
+      - { path: package.json, startLine: 6, endLine: 10 }
+      - { path: index.html, startLine: 1, endLine: 1 }
+
+  - id: delivery-to-ide-webview
+    source: delivery
+    target: ide-webview
+    type: depends_on
+    description: "Bundle the IDE webview entry point into the extension assets."
+    origin: discovered
+    evidence:
+      - { path: package.json, startLine: 12, endLine: 13 }
+      - { path: vite.ide.config.ts, startLine: 1, endLine: 3 }
+
+  - id: delivery-to-ide-host
+    source: delivery
+    target: ide-host
+    type: depends_on
+    description: "Package the extension from the extension directory."
+    origin: discovered
+    evidence:
+      - { path: package.json, startLine: 12, endLine: 13 }
+      - { path: extension/package.json, startLine: 1, endLine: 15 }
+
+
+  - id: architecture-canvas-to-architecture-layout
+    source: architecture-canvas
+    target: architecture-layout
+    type: calls
+    description: Compute hierarchical positions and reachability for the canvas.
+    origin: discovered
+    evidence:
+      - { path: src/architecture-view.tsx, startLine: 20, endLine: 27 }
