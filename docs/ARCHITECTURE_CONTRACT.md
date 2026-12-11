@@ -16,13 +16,13 @@ The manifest at `architecture/architecture.yaml` describes logical components in
 
 ## Validation
 
-Strict YAML core schema, single document, no duplicate keys or aliases; maximum input 2 million UTF-16 code units. Unknown fields and versions, invalid IDs, path traversal, missing parents/endpoints, duplicate relations and containment cycles are rejected. Validation is structural only: it does not check filesystem existence, symlinks, evidence accuracy, or runtime behavior. Future host-side file access must enforce workspace containment and trust.
+Strict YAML core schema, single document, no duplicate keys or aliases; maximum input 2 million UTF-16 code units. Unknown fields and versions, invalid IDs, path traversal, missing parents/endpoints, duplicate relations and containment cycles are rejected. Validation is structural only: it does not check filesystem existence, symlinks, evidence accuracy, or runtime behavior. The host and CI verify repository-relative file references separately from the contract parser.
 
 Specification coverage counts non-proposed modules with at least one binding, not verified behavioral coverage. Proposed modules are excluded. Empty models return null ratio.
 
 ## Lifecycle
 
-Discovery produces a candidate manifest, not an automatically accepted architecture. Review and explicit save precede approval. The manifest is the source of truth for declared architecture; Markdown is a future derived human-readable view, never a second editable source of truth. Drift detection and spec resolution are future layers.
+Discovery produces a candidate manifest, not an automatically accepted architecture. Review and explicit save precede approval. The manifest is the source of truth for declared architecture; Markdown is a future derived human-readable view, never a second editable source of truth. The workspace resolves bound specifications locally. Semantic drift detection is future work.
 
 ## Workspace integration
 
