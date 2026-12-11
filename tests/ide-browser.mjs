@@ -32,15 +32,15 @@ try{
  await page.getByRole('heading',{name:'b',exact:true}).waitFor();
  await mkdir('artifacts',{recursive:true});
  await page.screenshot({path:'artifacts/11-architecture-overlay.png'});
- const currentPosition=await page.locator('.react-flow__node[data-id="capability:b"]').getAttribute('style');
+ const currentPosition=await page.locator('.react-flow__node[data-id="capability:b"]').evaluate(el=>el.style.transform);
  await page.getByLabel('Show changes').uncheck();
  await page.waitForFunction(()=>document.querySelectorAll('.react-flow__node').length===4);
- assert.equal(await page.locator('.react-flow__node[data-id="capability:b"]').getAttribute('style'),currentPosition);
+ assert.equal(await page.locator('.react-flow__node[data-id="capability:b"]').evaluate(el=>el.style.transform),currentPosition);
  await page.screenshot({path:'artifacts/12-architecture-baseline.png'});
  await page.getByRole('button',{name:'Open block',exact:true}).click();
  await page.getByRole('button',{name:'Back to architecture',exact:true}).waitFor();
  await page.getByRole('button',{name:'Open in editor',exact:true}).click();
- assert.ok(await page.evaluate(()=>window.sent.some(m=>m.type==='reveal'&&m.source.path==='specs/b/spec.md')));
+ await page.waitForFunction(()=>window.sent.some(m=>m.type==='reveal'&&m.source.path==='specs/b/spec.md'));
  assert.deepEqual(errors,[]);
  console.log('PASS: IDE bundle, overlay toggle, stable position and source reveal');
 }finally{await browser.close();}
