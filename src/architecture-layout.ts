@@ -1,4 +1,5 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
+import type { ElkNode } from 'elkjs/lib/elk-api';
 import type { OverlayNode, OverlayEdge } from './change-overlay';
 export type Point={x:number;y:number};
 export const NODE_WIDTH=240, NODE_HEIGHT=88;
@@ -45,7 +46,7 @@ export async function layoutArchitecture(input:Input):Promise<{positions:Map<str
   for(const component of components){
     const groups=[...new Set(component.map(id=>sccById.get(id)!))].sort((a,b)=>order(sccs[a][0],sccs[b][0]));
     const groupSet=new Set(groups);
-    const result=await elk.layout({id:'component',layoutOptions:{'elk.algorithm':'layered','elk.direction':'DOWN','elk.edgeRouting':'ORTHOGONAL','elk.spacing.nodeNode':'70','elk.layered.spacing.nodeNodeBetweenLayers':'100','elk.layered.considerModelOrder.strategy':'NODES_AND_EDGES'},children:groups.map(i=>({id:String(i),width:NODE_WIDTH*sccs[i].length+40*(sccs[i].length-1),height:NODE_HEIGHT})),edges:groups.flatMap(i=>[...arcs.get(i)!].filter(j=>groupSet.has(j)).map(j=>({id:i+':'+j,sources:[String(i)],targets:[String(j)]})))});
+    const result: ElkNode=await elk.layout({id:'component',layoutOptions:{'elk.algorithm':'layered','elk.direction':'DOWN','elk.edgeRouting':'ORTHOGONAL','elk.spacing.nodeNode':'70','elk.layered.spacing.nodeNodeBetweenLayers':'100','elk.layered.considerModelOrder.strategy':'NODES_AND_EDGES'},children:groups.map(i=>({id:String(i),width:NODE_WIDTH*sccs[i].length+40*(sccs[i].length-1),height:NODE_HEIGHT})),edges:groups.flatMap(i=>[...arcs.get(i)!].filter(j=>groupSet.has(j)).map(j=>({id:i+':'+j,sources:[String(i)],targets:[String(j)]})))});
     const width=result.width??NODE_WIDTH,height=result.height??NODE_HEIGHT;
     if(x>0&&x+width>1800){x=0;y+=rowHeight+150;rowHeight=0;}
     for(const n of result.children??[])sccs[Number(n.id)].forEach((id,i)=>positions.set(id,{x:x+(n.x??0)+i*(NODE_WIDTH+40),y:y+(n.y??0)}));
