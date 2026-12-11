@@ -26,6 +26,9 @@ A local-first VS Code/VSCodium extension for exploring and reviewing software be
 ## Architecture direction
 Separate format adapters, a format-neutral graph model and editor UI. Nodes have stable identities, typed content, containment and source references. Edges represent explicit relationships; provenance is mandatory for semantic edges. Hierarchy is not fixed-depth. Prefer deterministic parsing. Reuse existing code where practical; audit repository before selecting new dependencies.
 
+## Architecture-first direction
+The primary workspace will represent logical architecture independently of specification coverage. An optional versioned YAML manifest is the source of declared modules and relations; specs and implementation paths are bindings, not the architecture itself. Existing spec-only projects retain the current fallback. Repository discovery can propose a manifest for human review, never silently accept inferred claims. Agent integration is optional and provider-neutral; local review must work without an agent. The initial contract is described in [ARCHITECTURE_CONTRACT.md](ARCHITECTURE_CONTRACT.md).
+
 ## Next iterations
 Visual edits with source diffs and explicit confirmation; user-defined relationships; validation and impact analysis; additional specification formats. AI-assisted analysis is optional, not required for MVP.
 
