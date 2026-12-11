@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { NestedExplorer } from './nested-explorer';
+import { ArchitectureView } from './architecture-view';
 import type { ProjectFiles } from './openspec';
 import '@xyflow/react/dist/style.css';
 import './style.css';
@@ -23,7 +23,7 @@ function App(){
   },[]);
   return <main className="app"><header><div><h1>Spec Previewer</h1><p>Local workspace · Read-only</p></div><button onClick={()=>vscode.postMessage({type:'refresh'})}>Refresh</button></header>
     {error&&<div role="alert" className="warning">{error}</div>}
-    {files&&Object.keys(files).length?<NestedExplorer files={files} onReveal={source=>vscode.postMessage({type:'reveal',source,revision})}/>:<p className="warning">{files?'No supported OpenSpec files found.':'Reading workspace…'}</p>}
+    {files&&Object.keys(files).length?<ArchitectureView files={files} onReveal={source=>vscode.postMessage({type:'reveal',source,revision})}/>:<p className="warning">{files?'No supported OpenSpec files found.':'Reading workspace…'}</p>}
   </main>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);
