@@ -49,3 +49,9 @@ relations:
 In VS Code, choose **Architecture view** to preview a change that contains a declaration. The preview shows additions, replacements, and removals together. Save a spec file to refresh the canvas. Switch to **Current architecture** to see the applied graph. Applying the OpenSpec change takes place in the normal OpenSpec workflow, including moving the declaration into the final requirement. Workspaces with applied declarations can render a canvas without a manifest file.
 
 `npm run validate:architecture` checks the applied graph and its file references. Invalid applied declarations report their source locations. An invalid preview shows its diagnostic alongside the current graph.
+
+## Generate OpenSpec prompts
+
+Use **Prompt Builder** in the extension to prepare an artifact prompt for a coding agent. It combines the selected change and artifact’s original OpenSpec instructions with your request. Architecture guidance uses the applied graph even while the workspace canvas previews a proposal. It includes stable module IDs, containment, explicit relationships, and specification bindings. The prompt also explains the declaration fields and supported relationship types from Architecture Contract v1.
+
+You can turn the architecture guidance off, edit it for one prompt, or save your template locally. See the [extension workflow](../extension/README.md#prompt-builder) for CLI setup and clipboard use.

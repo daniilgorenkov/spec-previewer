@@ -11,10 +11,46 @@ const files={
  'changes/improve/specs/b/spec.md':'## MODIFIED Requirements\n\n### Requirement: Store\n\nThe system SHALL store records.\n',
  'changes/improve/specs/new/spec.md':'## ADDED Requirements\n\n### Requirement: Export\n',
 };
+const {default:architecture}=await import('../extension/generated/architecture-contract.cjs');
+const {default:{createPromptBuilder}}=await import('../extension/prompt-builder.cjs');
+const {default:{createPromptTemplateStorage}}=await import('../extension/prompt-template.cjs');
 const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE});
 try{
  const page=await browser.newPage({viewport:{width:1440,height:900}});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const state=new Map();
+ let clipboard='';
+ const prompt=createPromptBuilder({
+  adapter:{
+   listChanges:async()=>['improve'],
+   createChange:async (change,request)=>{
+    assert.equal(request,'Describe the next feature.');
+    return change;
+   },
+   listArtifacts:async()=>['proposal','specs','design','tasks'],
+   getInstructions:async(change,artifact)=>({
+    outputPath:artifact==='specs'?'specs/**/*.md':artifact+'.md',
+    instruction:'Write the original artifact requirements.',template:'## Native template',
+    context:'Original OpenSpec context',rules:['Original OpenSpec rule'],dependencies:[],
+   }),
+  },
+  templates:createPromptTemplateStorage({
+   get:key=>state.get(key),update:async(key,value)=>state.set(key,value),
+  },architecture.DEFAULT_ARCHITECTURE_TEMPLATE,architecture.MAX_PROMPT_INPUT),
+  composePrompt:architecture.composePrompt,buildArchitectureContext:architecture.buildArchitectureContext,
+  maxInput:architecture.MAX_PROMPT_INPUT,writeClipboard:async text=>{clipboard=text;},
+  generateArtifact:async()=>({text:'## Draft from vLLM',truncated:false}),
+  commitArtifact:async(path,draft)=>{
+   assert.equal(draft,'## Draft from vLLM');
+   return {path,commit:'123abc'};
+  },
+ });
+ await page.exposeFunction('requestPrompt',async message=>{
+  const reply={type:'promptResult',requestId:message.requestId,action:message.action};
+  try {reply.value=await prompt(message);}
+  catch (error) {reply.error=error.message;}
+  return reply;
+ });
  await page.route('http://preview.test/**',async route=>{
   const url=route.request().url();
   if(url.endsWith('/app.js'))return route.fulfill({contentType:'text/javascript',body:js});
@@ -23,7 +59,11 @@ try{
  });
  await page.addInitScript(snapshot=>{
   window.sent=[];
-  window.acquireVsCodeApi=()=>({postMessage:m=>{window.sent.push(m);if(m.type==='ready'||m.type==='refresh')window.postMessage({type:'snapshot',files:snapshot,revision:1},'*');}});
+  window.acquireVsCodeApi=()=>({postMessage:m=>{
+   window.sent.push(m);
+   if(m.type==='ready'||m.type==='refresh')window.postMessage({type:'snapshot',files:snapshot,revision:1},'*');
+   if(m.type==='prompt')void window.requestPrompt(m).then(reply=>window.postMessage(reply,'*'));
+  }});
  },files);
  await page.goto('http://preview.test/');
  const nodes=page.locator('.react-flow__node');
@@ -41,12 +81,54 @@ try{
  await page.getByRole('button',{name:'Back to architecture',exact:true}).waitFor();
  await page.getByRole('button',{name:'Open in editor',exact:true}).click();
  await page.waitForFunction(()=>window.sent.some(m=>m.type==='reveal'&&m.source.path==='openspec/specs/b/spec.md'));
+ await page.getByRole('button',{name:'Prompt Builder',exact:true}).click();
+ await page.getByLabel('OpenSpec change').selectOption('improve');
+ await page.getByLabel('Artifact').selectOption('specs');
+ await page.getByLabel('Your request').fill('Add advanced search.');
+ await page.getByText('Architecture instruction template',{exact:true}).click();
+ await page.getByLabel('Architecture rules').fill('Use custom architecture guidance.');
+ await page.getByRole('button',{name:'Save Template'}).click();
+ await page.getByRole('status').filter({hasText:'Architecture template saved.'}).waitFor();
+ const generate=page.getByRole('button',{name:'Regenerate Prompt'});
+ const preview=page.getByLabel('Generated prompt');
+ await generate.click();
+ await page.getByRole('status').filter({hasText:'Draft generated.'}).waitFor();
+ const generated=await preview.inputValue();
+ assert.match(generated,/Write the original artifact requirements/);
+ assert.match(generated,/Add advanced search/);
+ assert.match(generated,/Use custom architecture guidance/);
+ await page.getByRole('button',{name:'Copy Prompt'}).click();
+ await page.getByRole('status').filter({hasText:'Prompt copied.'}).waitFor();
+ assert.equal(clipboard,generated);
+ await page.getByLabel('Include architecture instructions').uncheck();
+ await generate.click();
+ await page.getByRole('status').filter({hasText:'Draft generated.'}).waitFor();
+ const withoutArchitecture=await preview.inputValue();
+ assert.match(withoutArchitecture,/Original OpenSpec context/);
+ assert.doesNotMatch(withoutArchitecture,/Use custom architecture guidance|Project architecture context/);
+ await page.getByRole('button',{name:'Reset to Default'}).click();
+ await page.getByRole('status').filter({hasText:'Default architecture template restored.'}).waitFor();
+ assert.match(await page.getByLabel('Architecture rules').inputValue(),/Follow Architecture Contract v1/);
+ await page.getByRole('button',{name:'New Change',exact:true}).click();
+ await page.getByLabel('Change name').fill('add-next-feature');
+ await page.getByLabel('Your request').fill('Describe the next feature.');
+ await page.getByRole('button',{name:'Create Change',exact:true}).click();
+ await page.waitForFunction(()=>Array.from(document.querySelectorAll('select')).some(select=>select.value==='add-next-feature'));
+ await generate.click();
+ await page.getByRole('status').filter({hasText:'Draft generated.'}).waitFor();
+ assert.match(await preview.inputValue(),/Describe the next feature/);
+ assert.match(await page.getByLabel('Model draft').inputValue(),/Draft from vLLM/);
+ await page.getByRole('button',{name:'Apply and Commit Draft'}).click();
+ await page.getByRole('status').filter({hasText:'Committed openspec/changes/add-next-feature/proposal.md (123abc).'}).waitFor();
+
+ await page.getByRole('button',{name:'Back to workspace'}).click();
+ await page.getByRole('button',{name:'Back to architecture',exact:true}).waitFor();
+ console.log('PASS: Prompt Builder selection, generation, clipboard, architecture toggle, and template controls');
  assert.deepEqual(errors,[]);
  console.log('PASS: IDE bundle, overlay toggle, stable position and source reveal');
 }finally{await browser.close();}
 
 const {snapshotWorkspace}=await import('../extension/workspace-snapshot.cjs');
-const {default:architecture}=await import('../extension/generated/architecture-contract.cjs');
 const snapshot=await snapshotWorkspace(process.cwd(),architecture);
 const changeId='spec-driven-architecture';
 const proposal=await snapshotWorkspace(process.cwd(),architecture,changeId);

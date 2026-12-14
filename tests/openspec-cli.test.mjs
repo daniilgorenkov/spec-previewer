@@ -1,0 +1,118 @@
+import { afterEach,beforeEach,expect,test,vi } from 'vitest';
+import { mkdtemp,mkdir,rm,symlink,writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import adapterModule from '../extension/openspec-cli.cjs';
+
+const {createOpenSpecAdapter,runOpenSpec} = adapterModule;
+let root;
+
+beforeEach(async()=>{
+  root = await mkdtemp(join(tmpdir(),'spec-previewer-cli-'));
+  await mkdir(join(root,'openspec/changes/demo'),{recursive:true});
+});
+afterEach(async()=>{
+  vi.unstubAllEnvs();
+  await rm(root,{recursive:true,force:true});
+});
+
+const original = {
+  changeName:'demo',artifactId:'specs',schemaName:'custom',instruction:' Original\nInstructions ',
+  template:'## Requirement\nOriginal template\n',context:'Native project context',rules:['Keep every scenario.'],
+  dependencies:[{id:'proposal',path:'proposal.md',done:true}],unlocks:['tasks'],
+};
+
+test('discovers changes and schema artifacts and preserves the complete native response',async()=>{
+  const run = vi.fn()
+    .mockResolvedValueOnce(JSON.stringify({changes:[{name:'demo'}],root:{path:root}}))
+    .mockResolvedValueOnce(JSON.stringify({changeName:'demo',artifacts:[
+      ...['proposal','specs','design','tasks','custom-doc'].map(id=>({id})),
+    ]}))
+    .mockResolvedValueOnce(JSON.stringify(original));
+  const adapter = createOpenSpecAdapter(root,run);
+  expect(await adapter.listChanges()).toEqual(['demo']);
+  expect(await adapter.listArtifacts('demo')).toEqual(['proposal','specs','design','tasks','custom-doc']);
+  expect(await adapter.getInstructions('demo','specs')).toEqual(original);
+  expect(run.mock.calls).toEqual([
+    [['list','--changes','--json']],
+    [['status','--change','demo','--json']],
+    [['instructions','specs','--change','demo','--json']],
+  ]);
+});
+
+test.each([
+  ['not JSON','invalid JSON'],
+  ['[]','unsupported response'],
+  [JSON.stringify({...original,artifactId:'tasks'}),'unsupported artifact instructions'],
+  [JSON.stringify({...original,rules:42}),'unsupported artifact instructions'],
+  [JSON.stringify({...original,planningHome:{root:'/different-workspace'}}),'outside the selected workspace'],
+])('rejects invalid instruction response',async(output,diagnostic)=>{
+  const adapter = createOpenSpecAdapter(root,async()=>output);
+  await expect(adapter.getInstructions('demo','specs')).rejects.toThrow(diagnostic);
+});
+
+test('rejects options, paths, special instructions, and symlinked changes before executing',async()=>{
+  const run = vi.fn();
+  const adapter = createOpenSpecAdapter(root,run);
+  await symlink(join(root,'openspec/changes/demo'),join(root,'openspec/changes/link'),'junction');
+  await expect(adapter.listArtifacts('--json')).rejects.toThrow('Invalid OpenSpec change ID');
+  await expect(adapter.listArtifacts('link')).rejects.toThrow('Symbolic links');
+  for (const artifact of ['../../specs','specs; ls','apply','archive']) {
+    await expect(adapter.getInstructions('demo',artifact)).rejects.toThrow('Invalid OpenSpec artifact ID');
+  }
+  expect(run).not.toHaveBeenCalled();
+});
+
+test('reports a missing CLI on the editor PATH',async()=>{
+  vi.stubEnv('PATH',root);
+  await expect(createOpenSpecAdapter(root).listChanges()).rejects.toThrow('OpenSpec CLI was not found');
+});
+
+test.skipIf(process.platform==='win32')('runs an executable without a shell in the selected workspace with telemetry disabled',async()=>{
+  await writeFile(join(root,'openspec-bin'),
+    '#!/bin/sh\nprintf "%s\\n" "$PWD" "$OPENSPEC_TELEMETRY" "$DO_NOT_TRACK" "$@"\n',{mode:0o755});
+  await mkdir(join(root,'bin'));
+  await symlink(join(root,'openspec-bin'),join(root,'bin/openspec'));
+  vi.stubEnv('PATH',join(root,'bin'));
+  const output = await runOpenSpec(root,['instructions','specs','--change','demo','--json']);
+  expect(output.trimEnd().split('\n')).toEqual([root,'0','1','instructions','specs','--change','demo','--json']);
+  await writeFile(join(root,'openspec-bin'),'#!/bin/sh\necho "unknown option --json" >&2\nexit 1\n');
+  await expect(runOpenSpec(root,['instructions','specs','--json'])).rejects.toThrow('Update OpenSpec');
+});
+
+test.skipIf(process.platform==='win32')('uses the configured CLI and its adjacent Node when the editor PATH omits both',async()=>{
+  const bin = join(root,'nvm-bin');
+  const cli = join(bin,'openspec');
+  await mkdir(bin);
+  await writeFile(join(bin,'node'),'#!/bin/sh\nprintf "%s %s\\n" "$2" "$3"\n',{mode:0o755});
+  await writeFile(cli,'#!/usr/bin/env node\n',{mode:0o755});
+  vi.stubEnv('PATH',root);
+  await expect(runOpenSpec(root,['list','--json'],cli)).resolves.toBe('list --json\n');
+  await expect(runOpenSpec(root,['list','--json'],'bin/openspec')).rejects.toThrow('absolute executable path');
+  await expect(runOpenSpec(root,['list','--json'],join(bin,'missing'))).rejects.toThrow('OpenSpec executable is unavailable');
+});
+
+test('creates a new change with multiline description and rejects duplicates and unsafe names',async()=>{
+  const description = '--draft\nDescribe the feature; include `markdown`.';
+  const run = vi.fn(async args=>{
+    if (args[0]==='list') return JSON.stringify({root:{path:root},changes:[{name:'demo'}]});
+    await mkdir(join(root,'openspec/changes/add-search'));
+    return JSON.stringify({change:{id:'add-search'},root:{path:root}});
+  });
+  const adapter = createOpenSpecAdapter(root,run);
+  await expect(adapter.createChange('add-search',description)).resolves.toBe('add-search');
+  expect(run.mock.calls).toEqual([
+    [['list','--changes','--json']],
+    [['new','change','add-search','--description='+description,'--json']],
+  ]);
+  await expect(adapter.createChange('add-search','Different text')).rejects.toThrow('already exists');
+  await expect(adapter.createChange('../outside',description)).rejects.toThrow('lowercase change name');
+  await expect(adapter.createChange('archive',description)).rejects.toThrow('lowercase change name');
+  expect(run).toHaveBeenCalledTimes(2);
+});
+
+test('rejects a CLI root that differs from the selected workspace before creating',async()=>{
+  const run = vi.fn(async()=>JSON.stringify({root:{path:tmpdir()},changes:[]}));
+  await expect(createOpenSpecAdapter(root,run).createChange('add-search','Request')).rejects.toThrow('outside the selected workspace');
+  expect(run.mock.calls).toEqual([[['list','--changes','--json']]]);
+});

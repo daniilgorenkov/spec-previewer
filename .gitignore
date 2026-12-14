@@ -11,3 +11,6 @@ extension/generated/
 !/openspec/changes/spec-driven-architecture/proposal.md
 !/openspec/changes/spec-driven-architecture/design.md
 !/openspec/changes/spec-driven-architecture/specs/architecture-declarations/spec.md
+!/openspec/changes/architecture-aware-prompt-builder/proposal.md
+!/openspec/changes/architecture-aware-prompt-builder/design.md
+!/openspec/changes/architecture-aware-prompt-builder/specs/architecture-aware-prompt-builder/spec.md

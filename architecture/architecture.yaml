@@ -202,28 +202,128 @@ modules:
       - { path: src/change-overlay.ts, kind: file }
   - id: ide-host
     name: VS Code workspace host
-    description: Serves a trusted, read-only workspace. Publishes snapshots, refreshes relevant inputs, and handles revisioned source navigation and evidence requests.
+    description: Serves a trusted, read-only workspace. Publishes snapshots, refreshes relevant inputs, handles revisioned source navigation, and dispatches Prompt Builder requests.
     origin: discovered
     evidence:
-      - { path: extension/extension.cjs, startLine: 8, endLine: 37 }
-      - { path: extension/extension.cjs, startLine: 43, endLine: 96 }
+      - { path: extension/extension.cjs, startLine: 13, endLine: 51 }
+      - { path: extension/extension.cjs, startLine: 57, endLine: 119 }
     specs: []
     implementation:
       - { path: extension/extension.cjs, kind: file }
+      - { path: extension/prompt-builder.cjs, kind: file }
       - { path: extension/package.json, kind: file }
       - { path: extension/.vscodeignore, kind: file }
   - id: ide-webview
     name: IDE webview shell
     parentId: ide-host
-    description: Receives revisioned workspace snapshots and diagnostics, selects the manifest or OpenSpec UI, and routes requests to the host.
+    description: Receives revisioned workspace snapshots and diagnostics, renders the workspace canvas or Prompt Builder, and routes requests to the host.
     origin: discovered
     evidence:
-      - { path: src/ide-webview.tsx, startLine: 13, endLine: 49 }
-      - { path: tests/ide-browser.mjs, startLine: 113, endLine: 126 }
+      - { path: src/ide-webview.tsx, startLine: 14, endLine: 73 }
+      - { path: tests/ide-browser.mjs, startLine: 77, endLine: 119 }
     specs: []
     implementation:
       - { path: src/ide-webview.tsx, kind: file }
       - { path: src/style.css, kind: file }
+  - id: prompt-builder
+    name: Prompt Builder
+    parentId: ide-webview
+    description: Creates changes, generates and reviews OpenSpec drafts with local vLLM, and applies a selected artifact through Git.
+    origin: discovered
+    evidence:
+      - { path: src/prompt-builder.tsx, startLine: 16, endLine: 83 }
+      - { path: src/prompt-builder.tsx, startLine: 90, endLine: 169 }
+    specs:
+      - format: openspec
+        path: openspec/changes/architecture-aware-prompt-builder/specs/architecture-aware-prompt-builder/spec.md
+        anchor: requirement-generate-a-prompt-from-local-openspec-instructions
+      - format: openspec
+        path: openspec/changes/architecture-aware-prompt-builder/specs/architecture-aware-prompt-builder/spec.md
+        anchor: requirement-create-an-openspec-change-from-a-request
+    implementation:
+      - { path: src/prompt-builder.tsx, kind: file }
+  - id: openspec-cli
+    name: OpenSpec CLI adapter
+    parentId: ide-host
+    description: Creates OpenSpec changes and discovers artifacts through bounded JSON calls to the local executable.
+    origin: discovered
+    evidence:
+      - { path: extension/openspec-cli.cjs, startLine: 26, endLine: 70 }
+      - { path: extension/openspec-cli.cjs, startLine: 94, endLine: 169 }
+    specs:
+      - format: openspec
+        path: openspec/changes/architecture-aware-prompt-builder/specs/architecture-aware-prompt-builder/spec.md
+        anchor: requirement-generate-a-prompt-from-local-openspec-instructions
+      - format: openspec
+        path: openspec/changes/architecture-aware-prompt-builder/specs/architecture-aware-prompt-builder/spec.md
+        anchor: requirement-create-an-openspec-change-from-a-request
+    implementation:
+      - { path: extension/openspec-cli.cjs, kind: file }
+  - id: prompt-composer
+    name: Prompt composer
+    parentId: ide-host
+    description: Combines original artifact instructions and the user request with optional architecture context and rules.
+    origin: discovered
+    evidence:
+      - { path: src/prompt-composer.ts, startLine: 39, endLine: 58 }
+    specs:
+      - format: openspec
+        path: openspec/changes/architecture-aware-prompt-builder/specs/architecture-aware-prompt-builder/spec.md
+        anchor: requirement-generate-a-prompt-from-local-openspec-instructions
+    implementation:
+      - { path: src/prompt-composer.ts, kind: file }
+  - id: prompt-architecture-context
+    name: Prompt architecture context
+    parentId: prompt-composer
+    description: Renders applied module and relationship records, specification bindings, and the declaration format.
+    origin: discovered
+    evidence:
+      - { path: src/prompt-architecture-context.ts, startLine: 3, endLine: 24 }
+    specs:
+      - format: openspec
+        path: openspec/changes/architecture-aware-prompt-builder/specs/architecture-aware-prompt-builder/spec.md
+        anchor: requirement-customize-architecture-guidance
+    implementation:
+      - { path: src/prompt-architecture-context.ts, kind: file }
+  - id: prompt-template-storage
+    name: Prompt template storage
+    parentId: ide-host
+    description: Loads, saves, and resets the architecture instruction template in local extension storage.
+    origin: discovered
+    evidence:
+      - { path: extension/prompt-template.cjs, startLine: 1, endLine: 20 }
+    specs:
+      - format: openspec
+        path: openspec/changes/architecture-aware-prompt-builder/specs/architecture-aware-prompt-builder/spec.md
+        anchor: requirement-customize-architecture-guidance
+    implementation:
+      - { path: extension/prompt-template.cjs, kind: file }
+  - id: prompt-artifact-commit
+    name: Reviewed artifact commit
+    parentId: ide-host
+    description: Resolves standard OpenSpec artifact paths and commits reviewed drafts without staging unrelated paths.
+    origin: discovered
+    evidence:
+      - { path: extension/prompt-artifact.cjs, startLine: 1, endLine: 78 }
+    specs:
+      - format: openspec
+        path: openspec/changes/architecture-aware-prompt-builder/specs/architecture-aware-prompt-builder/spec.md
+        anchor: requirement-apply-and-commit-a-reviewed-artifact
+    implementation:
+      - { path: extension/prompt-artifact.cjs, kind: file }
+  - id: vllm-client
+    name: Local vLLM client
+    parentId: ide-host
+    description: Sends composed prompts to a loopback vLLM chat-completions endpoint and parses the draft response.
+    origin: discovered
+    evidence:
+      - { path: extension/vllm-client.cjs, startLine: 1, endLine: 75 }
+    specs:
+      - format: openspec
+        path: openspec/changes/architecture-aware-prompt-builder/specs/architecture-aware-prompt-builder/spec.md
+        anchor: requirement-generate-an-artifact-draft-with-local-vllm
+    implementation:
+      - { path: extension/vllm-client.cjs, kind: file }
   - id: architecture-canvas
     name: IDE architecture canvas
     parentId: ide-webview
@@ -233,7 +333,7 @@ modules:
       - { path: src/manifest-view.tsx, startLine: 39, endLine: 187 }
       - { path: src/manifest-view.tsx, startLine: 194, endLine: 284 }
       - { path: src/architecture-view.tsx, startLine: 11, endLine: 45 }
-      - { path: tests/ide-browser.mjs, startLine: 78, endLine: 159 }
+      - { path: tests/ide-browser.mjs, startLine: 160, endLine: 233 }
     specs: []
     implementation:
       - { path: src/architecture-view.tsx, kind: file }
@@ -259,7 +359,7 @@ modules:
     description: Parses and validates versioned manifest and specification declaration YAML and counts specification bindings.
     origin: discovered
     evidence:
-      - { path: src/architecture-contract.ts, startLine: 95, endLine: 149 }
+      - { path: src/architecture-contract.ts, startLine: 95, endLine: 155 }
     specs:
       - format: markdown
         path: docs/ARCHITECTURE_CONTRACT.md
@@ -313,11 +413,11 @@ modules:
   - id: workspace-snapshot
     name: Workspace snapshot loader
     parentId: ide-host
-    description: Loads the base manifest and OpenSpec files, composes the current or proposed architecture, and records bound documents and permitted evidence references.
+    description: Loads the base manifest and OpenSpec files, retains the current architecture alongside a proposed preview, and records bound documents and permitted evidence references.
     origin: discovered
     evidence:
       - { path: extension/workspace-snapshot.cjs, startLine: 7, endLine: 40 }
-      - { path: extension/workspace-snapshot.cjs, startLine: 42, endLine: 82 }
+      - { path: extension/workspace-snapshot.cjs, startLine: 42, endLine: 83 }
       - { path: tests/workspace-files.test.mjs, startLine: 20, endLine: 34 }
     specs: []
     implementation:
@@ -519,8 +619,8 @@ relations:
     description: Send revisioned workspace snapshots and read errors to the webview.
     origin: discovered
     evidence:
-      - { path: extension/extension.cjs, startLine: 23, endLine: 35 }
-      - { path: src/ide-webview.tsx, startLine: 21, endLine: 30 }
+      - { path: extension/extension.cjs, startLine: 37, endLine: 45 }
+      - { path: src/ide-webview.tsx, startLine: 25, endLine: 34 }
   - id: ide-webview-to-ide-host
     source: ide-webview
     target: ide-host
@@ -528,9 +628,9 @@ relations:
     description: Request initial load, explicit refresh, and editor source reveal through the host message handler.
     origin: discovered
     evidence:
-      - { path: src/ide-webview.tsx, startLine: 37, endLine: 38 }
-      - { path: src/ide-webview.tsx, startLine: 47, endLine: 50 }
-      - { path: extension/extension.cjs, startLine: 51, endLine: 89 }
+      - { path: src/ide-webview.tsx, startLine: 25, endLine: 34 }
+      - { path: src/ide-webview.tsx, startLine: 41, endLine: 42 }
+      - { path: extension/extension.cjs, startLine: 64, endLine: 89 }
   - id: ide-webview-to-architecture-canvas
     source: ide-webview
     target: architecture-canvas
@@ -538,7 +638,7 @@ relations:
     description: Render the architecture canvas with the current snapshot and reveal callback.
     origin: discovered
     evidence:
-      - { path: src/ide-webview.tsx, startLine: 39, endLine: 51 }
+      - { path: src/ide-webview.tsx, startLine: 69, endLine: 73 }
   - id: architecture-canvas-to-openspec-adapter
     source: architecture-canvas
     target: openspec-adapter
@@ -643,7 +743,7 @@ relations:
     description: Build each refresh snapshot from trusted workspace files.
     origin: discovered
     evidence:
-      - { path: extension/extension.cjs, startLine: 23, endLine: 31 }
+      - { path: extension/extension.cjs, startLine: 37, endLine: 45 }
   - id: ide-host-to-workspace-files
     source: ide-host
     target: workspace-files
@@ -651,7 +751,7 @@ relations:
     description: Load cited evidence on demand and verify source paths and ranges before native reveal.
     origin: discovered
     evidence:
-      - { path: extension/extension.cjs, startLine: 56, endLine: 88 }
+      - { path: extension/extension.cjs, startLine: 84, endLine: 111 }
   - id: ide-host-to-architecture-contract
     source: ide-host
     target: architecture-contract
@@ -660,7 +760,7 @@ relations:
     origin: discovered
     evidence:
       - { path: extension/extension.cjs, startLine: 5, endLine: 7 }
-      - { path: extension/extension.cjs, startLine: 24, endLine: 27 }
+      - { path: extension/extension.cjs, startLine: 37, endLine: 40 }
   - id: workspace-snapshot-to-workspace-files
     source: workspace-snapshot
     target: workspace-files
@@ -677,7 +777,7 @@ relations:
     description: Build the manifest workspace model from each valid snapshot.
     origin: discovered
     evidence:
-      - { path: src/ide-webview.tsx, startLine: 32, endLine: 36 }
+      - { path: src/ide-webview.tsx, startLine: 36, endLine: 40 }
   - id: architecture-canvas-to-manifest-workspace
     source: architecture-canvas
     target: manifest-workspace
@@ -811,3 +911,76 @@ relations:
     origin: discovered
     evidence:
       - { path: scripts/validate-architecture.mjs, startLine: 9, endLine: 19 }
+  - id: prompt-builder-to-ide-host
+    source: prompt-builder
+    target: ide-host
+    type: publishes_to
+    description: Request prompt actions through the workspace webview protocol.
+    origin: discovered
+    evidence:
+      - { path: src/prompt-builder.tsx, startLine: 21, endLine: 28 }
+  - id: ide-host-to-openspec-cli
+    source: ide-host
+    target: openspec-cli
+    type: calls
+    description: Create changes and request artifacts and native instructions through the OpenSpec CLI.
+    origin: discovered
+    evidence:
+      - { path: extension/extension.cjs, startLine: 20, endLine: 27 }
+      - { path: extension/prompt-builder.cjs, startLine: 13, endLine: 24 }
+  - id: ide-host-to-prompt-composer
+    source: ide-host
+    target: prompt-composer
+    type: calls
+    description: Compose the prompt after loading the original artifact instructions.
+    origin: discovered
+    evidence:
+      - { path: extension/prompt-builder.cjs, startLine: 29, endLine: 37 }
+  - id: ide-host-to-prompt-template-storage
+    source: ide-host
+    target: prompt-template-storage
+    type: calls
+    description: Load, save, and reset the custom template through the prompt protocol.
+    origin: discovered
+    evidence:
+      - { path: extension/prompt-builder.cjs, startLine: 11, endLine: 13 }
+  - id: prompt-architecture-context-to-architecture-contract
+    source: prompt-architecture-context
+    target: architecture-contract
+    type: depends_on
+    description: Use the current contract types, declaration fields, and supported relationship types.
+    origin: discovered
+    evidence:
+      - { path: src/prompt-architecture-context.ts, startLine: 1, endLine: 12 }
+  - id: ide-host-to-prompt-architecture-context
+    source: ide-host
+    target: prompt-architecture-context
+    type: calls
+    description: Render the applied graph when the request enables architecture guidance.
+    origin: discovered
+    evidence:
+      - { path: extension/prompt-builder.cjs, startLine: 29, endLine: 33 }
+  - id: openspec-cli-to-workspace-files
+    source: openspec-cli
+    target: workspace-files
+    type: calls
+    description: Check project and change paths before running OpenSpec.
+    origin: discovered
+    evidence:
+      - { path: extension/openspec-cli.cjs, startLine: 101, endLine: 126 }
+  - id: ide-host-to-vllm-client
+    source: ide-host
+    target: vllm-client
+    type: calls
+    description: Dispatch the explicit composer action through the host.
+    origin: discovered
+    evidence:
+      - { path: extension/extension.cjs, startLine: 22, endLine: 38 }
+  - id: ide-host-to-prompt-artifact-commit
+    source: ide-host
+    target: prompt-artifact-commit
+    type: calls
+    description: Dispatch the explicit composer action through the host.
+    origin: discovered
+    evidence:
+      - { path: extension/extension.cjs, startLine: 22, endLine: 38 }

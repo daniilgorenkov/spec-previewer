@@ -47,3 +47,12 @@ describe('OpenSpec project',()=>{
     expect(p.changeCount).toBe(1);expect(p.views.get('change:new')!.graph.sections[0].body).toContain('No tasks.md');
   });
 });
+
+it('includes a newly created change with only a README and does not infer a capability impact',()=>{
+  const request = '# Add search\n\nList matching documents.';
+  const project = buildOpenSpec({'changes/add-search/README.md':request});
+  expect(project.changeCount).toBe(1);
+  expect(project.views.get('change:add-search')?.graph.sections).toContainEqual(
+    expect.objectContaining({kind:'artifact',title:'README.md',body:request}));
+  expect(project.views.get(OVERVIEW)?.graph.relations.some(relation=>relation.kind==='affects')).toBe(false);
+});

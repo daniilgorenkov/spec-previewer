@@ -6,6 +6,12 @@ const architecture = require('./generated/architecture-contract.cjs');
 const {snapshotWorkspace} = require('./workspace-snapshot.cjs');
 const {relativePath,readWorkspaceFile,evidenceRange} = require('./workspace-files.cjs');
 
+const {createOpenSpecAdapter,runOpenSpec} = require('./openspec-cli.cjs');
+const {createPromptTemplateStorage} = require('./prompt-template.cjs');
+const {createPromptBuilder} = require('./prompt-builder.cjs');
+const {generateArtifact} = require('./vllm-client.cjs');
+const {createArtifactCommitter} = require('./prompt-artifact.cjs');
+
 async function open(context) {
   if (!vscode.workspace.isTrusted) return vscode.window.showWarningMessage('Spec Previewer requires a trusted workspace.');
   const folders = (vscode.workspace.workspaceFolders ?? []).filter(folder=>folder.uri.scheme==='file');
@@ -13,6 +19,23 @@ async function open(context) {
   const folder = folders.length === 1 ? folders[0] : await vscode.window.showWorkspaceFolderPick();
   if (!folder || folder.uri.scheme !== 'file') return;
   const root = await fs.realpath(folder.uri.fsPath);
+  const prompt = createPromptBuilder({
+    adapter:createOpenSpecAdapter(root,args=>runOpenSpec(root,args,vscode.workspace.getConfiguration('specPreviewer').get('openSpecPath'))),
+    templates:createPromptTemplateStorage(context.globalState,architecture.DEFAULT_ARCHITECTURE_TEMPLATE,architecture.MAX_PROMPT_INPUT),
+    composePrompt:architecture.composePrompt,
+    buildArchitectureContext:architecture.buildArchitectureContext,
+    maxInput:architecture.MAX_PROMPT_INPUT,
+    writeClipboard:text=>vscode.env.clipboard.writeText(text),
+    commitArtifact:createArtifactCommitter(root),
+    generateArtifact:text=>{
+      const settings = vscode.workspace.getConfiguration('specPreviewer');
+      return generateArtifact(text,{
+        baseUrl:settings.get('vllmBaseUrl'),
+        model:settings.get('vllmModel').trim(),
+        apiKey:process.env.VLLM_API_KEY,
+      });
+    },
+  });
   const assets = vscode.Uri.joinPath(context.extensionUri,'webview');
   const panel = vscode.window.createWebviewPanel('specPreviewer','Spec Previewer · '+folder.name,vscode.ViewColumn.Active,{enableScripts:true,retainContextWhenHidden:true,localResourceRoots:[assets]});
   const nonce = crypto.randomBytes(24).toString('base64');
@@ -29,7 +52,7 @@ async function open(context) {
       if (disposed || request !== generation) return;
       current = snapshot;
       revision++;
-      const {sources,evidence,...view} = snapshot;
+      const {sources,evidence,currentContract,...view} = snapshot;
       await panel.webview.postMessage({type:'snapshot',...view,revision});
     } catch (error) {
       if (disposed || request !== generation) return;
@@ -52,6 +75,17 @@ async function open(context) {
   subscriptions.push(panel.webview.onDidReceiveMessage(async message => {
     if (!message || typeof message !== 'object') return;
     if (message.type === 'ready' || message.type === 'refresh') { await refresh(); return; }
+    if (message.type === 'prompt' && Number.isSafeInteger(message.requestId)) {
+      if (!vscode.workspace.isTrusted) return;
+      const reply = {type:'promptResult',requestId:message.requestId,action:message.action};
+      try { reply.value = await prompt(message,current); }
+      catch (error) { reply.error = error.message; }
+      if (!disposed) {
+        await panel.webview.postMessage(reply);
+        if (['createChange','commitDraft'].includes(message.action) && !reply.error) await refresh();
+      }
+      return;
+    }
     if (message.type === 'previewArchitecture' && typeof message.change === 'string') {
       previewChange = message.change || undefined;
       await refresh();

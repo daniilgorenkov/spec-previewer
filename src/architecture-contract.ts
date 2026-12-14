@@ -19,7 +19,7 @@ export type ArchitectureContract = {version:1; modules:ArchitectureComponent[]; 
 
 type Obj=Record<string,unknown>;
 function fail(at:string,message:string):never {throw new Error(at+': '+message);}
-function object(value:unknown,at:string,keys:string[]):Obj {
+function object(value:unknown,at:string,keys:readonly string[]):Obj {
   if(!value||typeof value!=='object'||Array.isArray(value)||Object.getPrototypeOf(value)!==Object.prototype)fail(at,'expected object');
   const obj=value as Obj;
   for(const key of Object.keys(obj))if(!keys.includes(key))fail(at,'unknown field '+key);
@@ -125,18 +125,23 @@ export function parseArchitecture(text:string):ArchitectureContract{
   return validateArchitecture(decodeArchitectureYaml(text));
 }
 
+export const DECLARATION_FIELDS = {
+  root:['version','modules','relations','affects','removeModules','removeRelations'],
+  module:['id','name','parentId','description','implementation'],
+  relation:['id','source','target','type','description'],
+} as const;
+
 export function parseArchitectureDeclaration(text:string, ref:Evidence, origin:'declared'|'proposed') {
-  const declaration=object(decodeArchitectureYaml(text),'declaration',
-    ['version','modules','relations','affects','removeModules','removeRelations']);
+  const declaration=object(decodeArchitectureYaml(text),'declaration',DECLARATION_FIELDS.root);
   if(declaration.version!==1)fail('declaration.version','unsupported version');
   const binding={format:'openspec',path:ref.path};
   const modules=array(optionalList(declaration,'modules'),'modules',(value,at)=>{
-    const fields=object(value,at,['id','name','parentId','description','implementation']);
+    const fields=object(value,at,DECLARATION_FIELDS.module);
     return moduleRecord({...fields,implementation:optionalList(fields,'implementation'),
       origin,evidence:[ref],specs:[binding]},at);
   });
   const relations=array(optionalList(declaration,'relations'),'relations',(value,at)=>{
-    const fields=object(value,at,['id','source','target','type','description']);
+    const fields=object(value,at,DECLARATION_FIELDS.relation);
     return relationRecord({...fields,origin,evidence:[ref]},at);
   });
   const affects=array(optionalList(declaration,'affects'),'affects',id);

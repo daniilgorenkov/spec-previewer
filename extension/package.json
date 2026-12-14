@@ -15,6 +15,29 @@
     "onCommand:specPreviewer.open"
   ],
   "contributes": {
+    "configuration": {
+      "title": "Spec Previewer",
+      "properties": {
+        "specPreviewer.vllmBaseUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:8000/v1",
+          "scope": "machine",
+          "description": "Loopback URL of the vLLM OpenAI-compatible API."
+        },
+        "specPreviewer.vllmModel": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Served model ID. Leave empty to use the only available model."
+        },
+        "specPreviewer.openSpecPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Absolute path to the OpenSpec executable. Leave empty to use the editor’s PATH."
+        }
+      }
+    },
     "commands": [
       {
         "command": "specPreviewer.open",

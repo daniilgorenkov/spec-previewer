@@ -2,7 +2,7 @@ const fs = require('node:fs/promises');
 const {readWorkspaceFile,resolveWorkspacePath} = require('./workspace-files.cjs');
 
 const manifestPath = 'architecture/architecture.yaml';
-const supported = key => /^(?:specs\/.+\/spec\.md|changes\/(?!archive\/)[^/]+\/(?:specs\/.+\/spec\.md|(?:proposal|design|tasks)\.md))$/.test(key);
+const supported = key => /^(?:specs\/.+\/spec\.md|changes\/(?!archive\/)[^/]+\/(?:specs\/.+\/spec\.md|(?:proposal|design|tasks|README)\.md))$/.test(key);
 
 async function snapshotWorkspace(root, {parseArchitecture,readSpecArchitecture,composeSpecArchitecture}, requestedChange) {
   const documents = Object.create(null);
@@ -59,6 +59,7 @@ async function snapshotWorkspace(root, {parseArchitecture,readSpecArchitecture,c
   } catch (error) {
     return {files,sources,architectureChanges,manifestError:error.message,diagnostics};
   }
+  const currentContract = contract;
   if (previewChange && !diagnostics.length) {
     try {
       contract = composeSpecArchitecture(contract,changes.get(previewChange),'proposed');
@@ -79,6 +80,6 @@ async function snapshotWorkspace(root, {parseArchitecture,readSpecArchitecture,c
     }
   }
 
-  return {contract,documents,files,sources,evidence,diagnostics,architectureChanges,previewChange,previewApplied};
+  return {contract,currentContract,documents,files,sources,evidence,diagnostics,architectureChanges,previewChange,previewApplied};
 }
 module.exports = {snapshotWorkspace};
