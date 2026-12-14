@@ -91,6 +91,10 @@ export function ManifestView(props:Props) {
   const [excluded,setExcluded] = useState<string[]>([]);
   const [inspector,setInspector] = useState(true);
   const [query,setQuery] = useState('');
+  const search = query.trim().toLowerCase();
+  const matches = useMemo(()=>search ? [...model.modules.values()].filter(module=>
+    module.name.toLowerCase().includes(search) || module.id.toLowerCase().includes(search),
+  ) : [],[model,search]);
   const [showAllEdges,setShowAllEdges] = useState(false);
   const activeFocus = focus && model.modules.has(focus) ? focus : undefined;
   const scope = useMemo(()=>model.scope(activeFocus),[model,activeFocus]);
@@ -116,6 +120,11 @@ export function ManifestView(props:Props) {
   const relationships = model.relations.filter(relation=>edgeIds.includes(relation.id));
   const names = (id:string) => model.modules.get(id)?.name ?? id;
   const enter = (id:string) => { setFocus(id); selectModule(id); };
+  function locateModule(id:string) {
+    setFocus(model.modules.get(id)?.parentId);
+    selectModule(id);
+    setQuery('');
+  }
   function clearSelection() {
     setSelected(undefined); setEdgeIds([]); setSelectedChange(undefined);
   }
@@ -136,7 +145,7 @@ export function ManifestView(props:Props) {
       selected:id===selected || id===changeDetail?.canvasId,
       style:{width:NODE_WIDTH,height:NODE_HEIGHT,borderColor:kind==='change'?'#dca354':kind==='pending'?'#ad96ed':kind==='parent'?'#aadfda':'#659acb',
         boxShadow:operations.length?'0 0 0 2px '+outline:undefined,
-        opacity:query&&!title.toLowerCase().includes(query.toLowerCase())?.35:1}};
+        opacity:search&&!title.toLowerCase().includes(search)&&!id.toLowerCase().includes(search)?.35:1}};
   }
   const nodes = [...(parent ? [node(parent.id,parent.name,'Parent subsystem','parent')] : []),...scope.visible.map(module=>{
     const bindingCount = module.specs.length;
@@ -199,9 +208,22 @@ export function ManifestView(props:Props) {
       {selectedNode && <span className="architecture-legend" aria-label="Relationship direction">
         <i style={{background:incomingColor}}/> Incoming <i style={{background:outgoingColor}}/> Outgoing
       </span>}
-      <input aria-label="Find module" placeholder="Find module…" value={query} onChange={event=>setQuery(event.target.value)}/>
+      <input aria-label="Find module" placeholder="Find module…" value={query} onChange={event=>setQuery(event.target.value)}
+        onKeyDown={event=>{
+          if (event.key==='Enter' && matches.length===1) locateModule(matches[0].id);
+          if (event.key==='Escape') setQuery('');
+        }}/>
       <button aria-expanded={inspector} onClick={()=>setInspector(value=>!value)}>{inspector?'Hide inspector':'Show inspector'}</button>
     </div>
+    {search && <nav aria-label="Module search results" className="module-search-results">
+      {matches.length ? matches.map(module=>{
+        const ancestors = model.ancestry(module.id).slice(0,-1).map(item=>item.name);
+        return <button key={module.id} onClick={()=>locateModule(module.id)}>
+          {module.name}
+          {ancestors.length>0 && <small>{ancestors.join(' / ')}</small>}
+        </button>;
+      }) : <span role="status">No modules match.</span>}
+    </nav>}
     <nav className="nested-breadcrumbs" aria-label="Architecture hierarchy">
       <button onClick={()=>{setFocus(undefined);clearSelection();}}>All modules</button>
       {activeFocus && model.ancestry(activeFocus).map(module=><button key={module.id} onClick={()=>enter(module.id)}>{module.name}</button>)}
@@ -242,7 +264,7 @@ export function ManifestView(props:Props) {
           </details>)}
           {!!model.children.get(detail.id)?.length && <><h3>Nested components</h3>
             <button onClick={()=>enter(detail.id)}>Open subsystem</button>
-            {model.children.get(detail.id)?.map(child=><button className="connection" key={child.id} onClick={()=>selectModule(child.id)}>{child.name}</button>)}
+            {model.children.get(detail.id)?.map(child=><button className="connection" key={child.id} onClick={()=>locateModule(child.id)}>{child.name}</button>)}
           </>}
           <h3>Relationships</h3>
           {model.relations.filter(relation=>relation.source===detail.id||relation.target===detail.id).map(relation=>

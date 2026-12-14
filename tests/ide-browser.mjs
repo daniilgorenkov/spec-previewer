@@ -20,6 +20,7 @@ try{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const state=new Map();
  let clipboard='';
+ const filesSaved=[];
  const prompt=createPromptBuilder({
   adapter:{
    listChanges:async()=>['improve'],
@@ -27,27 +28,52 @@ try{
     assert.equal(request,'Describe the next feature.');
     return change;
    },
-   listArtifacts:async()=>['proposal','specs','design','tasks'],
-   getInstructions:async(change,artifact)=>({
-    outputPath:artifact==='specs'?'specs/**/*.md':artifact+'.md',
-    instruction:'Write the original artifact requirements.',template:'## Native template',
-    context:'Original OpenSpec context',rules:['Original OpenSpec rule'],dependencies:[],
-   }),
   },
   templates:createPromptTemplateStorage({
    get:key=>state.get(key),update:async(key,value)=>state.set(key,value),
   },architecture.DEFAULT_ARCHITECTURE_TEMPLATE,architecture.MAX_PROMPT_INPUT),
-  composePrompt:architecture.composePrompt,buildArchitectureContext:architecture.buildArchitectureContext,
+  buildArchitectureContext:architecture.buildArchitectureContext,
   maxInput:architecture.MAX_PROMPT_INPUT,writeClipboard:async text=>{clipboard=text;},
-  generateArtifact:async()=>({text:'## Draft from vLLM',truncated:false}),
-  commitArtifact:async(path,draft)=>{
-   assert.equal(draft,'## Draft from vLLM');
-   return {path,commit:'123abc'};
+  checkConnection:async connection=>{
+   assert.deepEqual(connection,{baseUrl:'http://10.81.6.40:7002/v1',model:'fixture-model',token:'fixture-token'});
+   return {models:['fixture-model'],model:'fixture-model',available:true,local:true};
   },
+  draftPlan:async ({change,request,connection,signal,onProgress,onDraft})=>{
+   assert.equal(connection.model,'fixture-model');
+   assert.equal(connection.token,'fixture-token');
+   onProgress({phase:'drafting',files:['proposal.md'],completed:0});
+   if (request==='Cancel this plan.') {
+    return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+   }
+   assert.equal(change,'add-next-feature');
+   assert.equal(request,'Describe the next feature.');
+   for (const name of ['design.md','architecture.md']) {
+    await onDraft({path:'openspec/changes/'+change+'/'+name,text:'# '+name});
+   }
+  },
+  artifacts:{
+   save:async (change,draft)=>{assert.equal(change,'add-next-feature');filesSaved.push(draft);},
+   list:async change=>filesSaved.filter(file=>file.path.includes('/'+change+'/')),
+   open:async (_,path)=>filesSaved.find(file=>file.path===path),
+  },
+  applyChange:async ({change,template})=>{
+   assert.equal(change,'add-next-feature');
+   assert.match(template,/Follow Architecture Contract v1/);
+   return {message:'OpenCode is applying '+change+'.'};
+  },
+  archiveChange:async change=>({change,message:'Archived '+change+'.'}),
  });
  await page.exposeFunction('requestPrompt',async message=>{
+  if(message.type==='cancelPlan') {
+   await prompt({action:'cancelPlan',requestId:message.requestId});
+   return null;
+  }
   const reply={type:'promptResult',requestId:message.requestId,action:message.action};
-  try {reply.value=await prompt(message);}
+  try {
+   reply.value=await prompt(message,undefined,progress=>{
+    void page.evaluate(payload=>window.postMessage(payload,'*'),{type:'planProgress',requestId:message.requestId,...progress});
+   });
+  }
   catch (error) {reply.error=error.message;}
   return reply;
  });
@@ -62,7 +88,7 @@ try{
   window.acquireVsCodeApi=()=>({postMessage:m=>{
    window.sent.push(m);
    if(m.type==='ready'||m.type==='refresh')window.postMessage({type:'snapshot',files:snapshot,revision:1},'*');
-   if(m.type==='prompt')void window.requestPrompt(m).then(reply=>window.postMessage(reply,'*'));
+   if(m.type==='prompt'||m.type==='cancelPlan')void window.requestPrompt(m).then(reply=>{if(reply)window.postMessage(reply,'*');});
   }});
  },files);
  await page.goto('http://preview.test/');
@@ -81,31 +107,24 @@ try{
  await page.getByRole('button',{name:'Back to architecture',exact:true}).waitFor();
  await page.getByRole('button',{name:'Open in editor',exact:true}).click();
  await page.waitForFunction(()=>window.sent.some(m=>m.type==='reveal'&&m.source.path==='openspec/specs/b/spec.md'));
+ await page.getByText('vLLM connection',{exact:true}).click();
+ await page.getByLabel('Base URL').fill('http://10.81.6.40:7002/v1');
+ await page.getByLabel('Model name').fill('fixture-model');
+ await page.getByLabel('API token').fill('fixture-token');
+ await page.getByRole('button',{name:'Check Connection'}).click();
+ await page.getByRole('status').filter({hasText:'Server reachable. Model fixture-model is available.'}).waitFor();
  await page.getByRole('button',{name:'Prompt Builder',exact:true}).click();
+ await page.getByText('vLLM connection',{exact:true}).waitFor({state:'hidden'});
  await page.getByLabel('OpenSpec change').selectOption('improve');
- await page.getByLabel('Artifact').selectOption('specs');
- await page.getByLabel('Your request').fill('Add advanced search.');
  await page.getByText('Architecture instruction template',{exact:true}).click();
  await page.getByLabel('Architecture rules').fill('Use custom architecture guidance.');
  await page.getByRole('button',{name:'Save Template'}).click();
  await page.getByRole('status').filter({hasText:'Architecture template saved.'}).waitFor();
- const generate=page.getByRole('button',{name:'Regenerate Prompt'});
- const preview=page.getByLabel('Generated prompt');
- await generate.click();
- await page.getByRole('status').filter({hasText:'Draft generated.'}).waitFor();
- const generated=await preview.inputValue();
- assert.match(generated,/Write the original artifact requirements/);
- assert.match(generated,/Add advanced search/);
- assert.match(generated,/Use custom architecture guidance/);
- await page.getByRole('button',{name:'Copy Prompt'}).click();
- await page.getByRole('status').filter({hasText:'Prompt copied.'}).waitFor();
- assert.equal(clipboard,generated);
- await page.getByLabel('Include architecture instructions').uncheck();
- await generate.click();
- await page.getByRole('status').filter({hasText:'Draft generated.'}).waitFor();
- const withoutArchitecture=await preview.inputValue();
- assert.match(withoutArchitecture,/Original OpenSpec context/);
- assert.doesNotMatch(withoutArchitecture,/Use custom architecture guidance|Project architecture context/);
+ await page.getByLabel('Your request').fill('Cancel this plan.');
+ await page.getByRole('button',{name:'Generate Plan'}).click();
+ await page.getByRole('status').filter({hasText:'Drafting proposal.md'}).waitFor();
+ await page.getByRole('button',{name:'Cancel Generation'}).click();
+ await page.getByRole('alert').getByText('Plan generation canceled.').waitFor();
  await page.getByRole('button',{name:'Reset to Default'}).click();
  await page.getByRole('status').filter({hasText:'Default architecture template restored.'}).waitFor();
  assert.match(await page.getByLabel('Architecture rules').inputValue(),/Follow Architecture Contract v1/);
@@ -114,16 +133,24 @@ try{
  await page.getByLabel('Your request').fill('Describe the next feature.');
  await page.getByRole('button',{name:'Create Change',exact:true}).click();
  await page.waitForFunction(()=>Array.from(document.querySelectorAll('select')).some(select=>select.value==='add-next-feature'));
- await generate.click();
- await page.getByRole('status').filter({hasText:'Draft generated.'}).waitFor();
- assert.match(await preview.inputValue(),/Describe the next feature/);
- assert.match(await page.getByLabel('Model draft').inputValue(),/Draft from vLLM/);
- await page.getByRole('button',{name:'Apply and Commit Draft'}).click();
- await page.getByRole('status').filter({hasText:'Committed openspec/changes/add-next-feature/proposal.md (123abc).'}).waitFor();
+ await page.getByRole('button',{name:'Generate Plan'}).click();
+ await page.getByRole('status').filter({hasText:'Plan files ready for review.'}).waitFor();
+ await page.getByLabel('Plan file').selectOption({label:'architecture.md'});
+ assert.equal(await page.getByRole('textbox',{name:'Plan draft'}).inputValue(),'# architecture.md');
+ await page.getByRole('button',{name:'Copy Draft'}).click();
+ await page.getByRole('status').filter({hasText:'Draft copied.'}).waitFor();
+ assert.equal(clipboard,'# architecture.md');
+ assert.equal(filesSaved.length,2);
+ await page.getByRole('button',{name:'Open File in Editor'}).click();
+ await page.waitForFunction(()=>window.sent.some(message=>message.type==='openPlanFile'&&message.path.endsWith('/architecture.md')));
+ await page.getByRole('button',{name:'Apply Change'}).click();
+ await page.getByRole('status').filter({hasText:'OpenCode is applying add-next-feature.'}).waitFor();
+ await page.getByRole('button',{name:'Archive Change'}).click();
+ await page.getByRole('status').filter({hasText:'Archived add-next-feature.'}).waitFor();
 
  await page.getByRole('button',{name:'Back to workspace'}).click();
  await page.getByRole('button',{name:'Back to architecture',exact:true}).waitFor();
- console.log('PASS: Prompt Builder selection, generation, clipboard, architecture toggle, and template controls');
+ console.log('PASS: front-page connection, plan saving, cancellation, file review, apply, and archive');
  assert.deepEqual(errors,[]);
  console.log('PASS: IDE bundle, overlay toggle, stable position and source reveal');
 }finally{await browser.close();}
@@ -239,9 +266,15 @@ try {
  await save('17-manifest-changes');
  await node('change:architecture-workspace').click();
  await inspector.getByText('Unmapped · No supported capability delta found.').waitFor();
- await node('ide-host').click();
- await inspector.getByRole('button',{name:'Open subsystem',exact:true}).click();
+ await node('workspace-files').waitFor({state:'detached'});
+ const findModule=page.getByLabel('Find module');
+ await findModule.fill('workspace-files');
+ const matches=page.getByRole('navigation',{name:'Module search results'});
+ await matches.getByRole('button',{name:/Workspace file access/}).click();
+ await node('workspace-files').waitFor();
+ await inspector.getByRole('heading',{name:'Workspace file access',exact:true}).waitFor();
  await node('ide-host').getByText('Parent subsystem').waitFor();
+ await node('ide-host').click();
  const centers=await Promise.all(['ide-host','workspace-files','workspace-snapshot','ide-webview'].map(async id=>{
   const bounds=await node(id).boundingBox();
   assert.ok(bounds);

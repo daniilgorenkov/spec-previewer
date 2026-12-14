@@ -1,23 +1,26 @@
-const {execFile} = require('node:child_process');
-const {promisify} = require('node:util');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const {constants} = require('node:fs');
-const {resolveWorkspacePath} = require('./workspace-files.cjs');
+const {readWorkspaceFile,resolveWorkspacePath} = require('./workspace-files.cjs');
 
-const exec = promisify(execFile);
-const specPath = 'specs/<capability>/spec.md';
+const changeId = /^(?!archive$)[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
+const capabilityPath = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/;
+const artifactName = /^(?:proposal\.md|design\.md|tasks\.md|architecture\.md|specs(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)+\/spec\.md)$/;
+
+function changeDirectory(change) {
+  if (typeof change!=='string' || !changeId.test(change)) throw new Error('Invalid OpenSpec change ID.');
+  return 'openspec/changes/'+change;
+}
 
 function artifactPath(change,artifact,capability,outputPath) {
-  if (typeof change!=='string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(change) || change==='archive') return;
-  const relative = 'openspec/changes/'+change+'/';
+  if (typeof change!=='string' || !changeId.test(change)) return;
+  const relative = changeDirectory(change)+'/';
   if (['proposal','design','tasks'].includes(artifact) && outputPath===artifact+'.md') {
     return relative+outputPath;
   }
   if (artifact==='specs' && outputPath==='specs/**/*.md' &&
-      typeof capability==='string' && /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/.test(capability) &&
-      capability.length<=160) {
-    return relative+specPath.replace('<capability>',capability);
+      typeof capability==='string' && capabilityPath.test(capability) && capability.length<=160) {
+    return relative+'specs/'+capability+'/spec.md';
   }
 }
 
@@ -26,53 +29,77 @@ function markdownDraft(text) {
   return (match ? match[2] : text).trimEnd()+'\n';
 }
 
-function createArtifactCommitter(root,runGit=async args=>(await exec('git',args,{
-  cwd:root,timeout:30000,maxBuffer:1024*1024,env:{...process.env,GIT_TERMINAL_PROMPT:'0'},
-})).stdout) {
-  let retry;
-  return async function commit(relative,text,skipSigning=false) {
-    const top = (await runGit(['rev-parse','--show-toplevel'])).trim();
-    if (path.relative(root,top)!=='') throw new Error('Open the Git repository root before committing an artifact.');
-    const parts = relative.split('/');
-    const changeDir = parts.slice(0,3).join('/');
-    await resolveWorkspacePath(root,changeDir,'directory');
-    const gitPath = ':(literal)'+relative;
-    const contents = markdownDraft(text);
-    const location = path.join(root,relative);
-    const before = await runGit(['status','--porcelain','--untracked-files=all','--',gitPath]);
-    const retrying = retry?.path===relative && retry.contents===contents &&
-      await resolveWorkspacePath(root,relative) &&
-      await fs.readFile(location,'utf8')===contents &&
-      await runGit(['show',':'+relative]).catch(()=>null)===contents;
-    if (before && !retrying) throw new Error('The target artifact has local edits. Commit or move them before applying this draft.');
-    for (let index=3;index<parts.length-1;index++) {
-      const dir = parts.slice(0,index+1).join('/');
-      try { await fs.mkdir(path.join(root,dir)); }
-      catch (error) { if (error.code!=='EEXIST') throw error; }
-      await resolveWorkspacePath(root,dir,'directory');
+function createArtifactStore(root) {
+  function checkPath(change,relative) {
+    const prefix = changeDirectory(change)+'/';
+    if (typeof relative!=='string' || !relative.startsWith(prefix) || !artifactName.test(relative.slice(prefix.length))) {
+      throw new Error('Expected an OpenSpec artifact inside the selected change.');
     }
-    if (!retrying) {
-      const tracked = !!(await runGit(['ls-files','--',gitPath])).trim();
-      if (tracked) await resolveWorkspacePath(root,relative);
-      const flags = constants.O_NOFOLLOW | constants.O_WRONLY |
-        (tracked ? 0 : constants.O_CREAT | constants.O_EXCL);
-      const handle = await fs.open(location,flags);
-      try {
-        await handle.writeFile(contents,'utf8');
-        if (tracked) await handle.truncate(Buffer.byteLength(contents));
+  }
+
+  return {
+    async save(change,draft) {
+      const {path:relative,text} = draft;
+      checkPath(change,relative);
+      const parts = relative.split('/');
+      await resolveWorkspacePath(root,changeDirectory(change),'directory');
+      for (let index=3;index<parts.length-1;index++) {
+        const dir = parts.slice(0,index+1).join('/');
+        try { await fs.mkdir(path.join(root,dir)); }
+        catch (error) { if (error.code!=='EEXIST') throw error; }
+        await resolveWorkspacePath(root,dir,'directory');
+      }
+      const location = path.join(root,relative);
+      const flags = constants.O_NOFOLLOW | constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL;
+      let handle;
+      try { handle = await fs.open(location,flags); }
+      catch (error) {
+        if (error.code==='EEXIST') throw new Error('A file already exists at '+relative+'. Refresh Files to review it.');
+        throw error;
+      }
+      try { await handle.writeFile(text,'utf8'); }
+      catch (error) {
+        const written = await handle.stat();
+        const current = await fs.lstat(location).catch(()=>null);
+        if (current?.ino===written.ino && current.dev===written.dev) await fs.unlink(location);
+        throw error;
       } finally { await handle.close(); }
-    }
-    try {
-      await runGit(['add','--force','--',gitPath]);
-      await runGit(['commit','--only',...(skipSigning?['--no-gpg-sign']:[]),'-m','Update OpenSpec artifact for '+parts[2],'--',gitPath]);
-    } catch (error) {
-      retry = {path:relative,contents};
-      const detail = error.stderr?.trim().slice(0,1000);
-      throw new Error('Draft saved to '+relative+', but Git could not commit it.'+(detail?' '+detail:' '+error.message));
-    }
-    retry = undefined;
-    return {path:relative,commit:(await runGit(['rev-parse','--short','HEAD'])).trim()};
+      return draft;
+    },
+
+    async open(change,relative) {
+      checkPath(change,relative);
+      return readWorkspaceFile(root,relative);
+    },
+
+    async list(change) {
+      const base = changeDirectory(change);
+      await resolveWorkspacePath(root,base,'directory');
+      const files = [];
+      const budget = {count:0,bytes:0};
+      async function load(relative) {
+        try {
+          const {text} = await readWorkspaceFile(root,relative,budget);
+          files.push({path:relative,text});
+        } catch (error) { if (error.code!=='ENOENT') throw error; }
+      }
+      async function walkSpecs(relative) {
+        let directory;
+        try { directory = await resolveWorkspacePath(root,relative,'directory'); }
+        catch (error) { if (error.code==='ENOENT') return; throw error; }
+        const entries = await fs.readdir(directory,{withFileTypes:true});
+        for (const entry of entries.sort((a,b)=>a.name.localeCompare(b.name))) {
+          const child = relative+'/'+entry.name;
+          if (entry.isDirectory()) await walkSpecs(child);
+          else if (artifactName.test(child.slice(base.length+1))) await load(child);
+        }
+      }
+      await load(base+'/proposal.md');
+      await walkSpecs(base+'/specs');
+      for (const artifact of ['design','tasks','architecture']) await load(base+'/'+artifact+'.md');
+      return files;
+    },
   };
 }
 
-module.exports = {artifactPath,createArtifactCommitter};
+module.exports = {artifactPath,changeDirectory,createArtifactStore,markdownDraft};

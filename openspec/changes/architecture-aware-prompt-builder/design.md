@@ -14,8 +14,36 @@ The composer can create a change through an explicit user action. The existing C
 
 ## Generate a draft with local vLLM
 
-This adds an implementation and behavior change and a host-side adapter module. On explicit regeneration, the host sends the composed prompt to a machine-configured loopback vLLM endpoint. The adapter uses the OpenAI-compatible chat-completions API and discovers the model when one model is available. The UI shows the model response and keeps the composed prompt available for review and copying if inference fails. The user can review the output before applying it as an artifact.
+This adds an implementation and behavior change and a host-side adapter module. On explicit regeneration, the host sends the composed prompt to a configured loopback or private-network vLLM endpoint. The adapter uses the OpenAI-compatible chat-completions API and discovers the model when one model is available. The UI shows the model response and keeps the composed prompt available for review and copying if inference fails. The user can review the output before applying it as an artifact.
 
 ## Apply and commit a reviewed draft
 
 An explicit Apply and Commit Draft action writes the reviewed model output to one selected OpenSpec artifact in the current Git workspace and creates a commit scoped to that path. The commit helper validates the artifact path, checks for pre-existing edits, rejects symlinks, and leaves unrelated staged changes out of the commit. The user identifies the capability for spec artifacts. Failure to commit preserves the draft for recovery.
+
+## Workspace vLLM configuration
+
+Before generating, the extension host reads `BASE_URL` and `MODEL_NAME` from the selected workspace’s `.env` using the existing bounded file reader. These values take precedence over editor defaults when present. The host parses assignments as text, passes only the selected values to the vLLM client, and keeps the file out of webview snapshots and composed prompts.
+
+## Check a vLLM connection
+
+The composer accepts a base URL and model override for the open panel. Blank fields use the workspace and editor defaults. An explicit connection check makes a bounded GET request for model IDs and reports whether the selected model is available. The check sends no workspace content. The model endpoint policy for generation applies independently.
+
+The vLLM client accepts private IPv4 addresses for inference so a trusted workstation can use a self-hosted server on its LAN. The composer accepts an optional bearer token for the selected local-network server and keeps it in the current panel session. For non-local addresses the model-list check remains anonymous.
+
+## Draft the complete OpenSpec plan
+
+The planner reads the native OpenSpec status dependency graph and instructions for the standard proposal workflow. It drafts missing artifacts in dependency order, feeding completed artifacts and reviewed-in-memory dependencies into subsequent requests. The composer reviews the resulting file set and applies it in a single scoped Git commit. Existing native artifacts are reused. The additional architecture.md explains the proposed architecture and references the delta specs where machine-readable declarations belong. The workspace model exposes the architecture document for inspection.
+
+## Plan-first workspace
+
+Connection settings live on the workspace front page and are shared with the composer for the panel session. The composer exposes one plan-generation action. The host reports the files being drafted, cancels in-flight vLLM requests on demand, and enforces a two-minute total deadline. It drafts independent artifacts in pairs when the OpenSpec dependency graph allows it. Model requests use a bounded output budget and disable Qwen thinking mode for concise artifact drafts.
+
+## Save, apply, and archive changes
+
+Plan generation writes each completed draft into the selected active change. The artifact store uses exclusive file creation and validates workspace paths. Existing patches, the Git index, and commit history stay outside this flow. The UI can re-read the saved files and open them in the editor.
+
+Apply checks OpenSpec's native apply state and launches the installed apply skill in an interactive OpenCode terminal. The launched session uses the selected self-hosted vLLM model and receives the architecture rules. Archive asks for confirmation, then runs the native OpenSpec archive command with the selected spec-sync option. The workspace refreshes on filesystem changes and after archiving.
+
+## Find applied architecture modules
+
+The canvas keeps its hierarchy when OpenSpec moves a change to the archive. Module search includes nested records from the current composed graph and opens the selected match in its parent scope. This provides a direct route from an applied module name or stable ID to its block and bindings.

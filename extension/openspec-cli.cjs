@@ -60,14 +60,20 @@ async function runOpenSpec(root,args,configuredPath = '') {
     });
     return stdout;
   } catch (error) {
-    const detail = error.stderr?.trim().slice(0,2000);
+    let detail = error.stderr?.trim().slice(0,2000);
+    if (!detail && error.stdout) {
+      try {
+        const diagnostic = JSON.parse(error.stdout).status?.find(item=>typeof item?.message==='string');
+        detail = diagnostic?.message.slice(0,2000);
+      } catch {}
+    }
     if (error.code === 'ENOENT') throw new Error('OpenSpec CLI could not start. Check the installation and the editor’s PATH.');
     if (detail && /unknown (?:command|option)|invalid option/i.test(detail)) {
       throw new Error('This OpenSpec CLI does not support the required JSON commands. Update OpenSpec. '+detail);
     }
     if (error.killed) throw new Error('OpenSpec CLI timed out.');
     if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') throw new Error('OpenSpec CLI output exceeded the size limit.');
-    throw new Error('OpenSpec CLI '+args.find(arg=>['list','status','instructions','new'].includes(arg))+' failed.'+(detail?' '+detail:''));
+    throw new Error('OpenSpec CLI '+args.find(arg=>['list','status','instructions','new','archive'].includes(arg))+' failed.'+(detail?' '+detail:''));
   }
 }
 
@@ -88,6 +94,16 @@ function createOpenSpecAdapter(root, run = args=>runOpenSpec(root,args)) {
   async function checkChange(change) {
     if (!token(change) || change === 'archive') throw new Error('Invalid OpenSpec change ID.');
     await resolveWorkspacePath(root,'openspec/changes/'+change,'directory');
+  }
+
+  async function getStatus(change) {
+    await checkChange(change);
+    const response = await json(['status','--change',change,'--json']);
+    if (response.changeName !== change || !Array.isArray(response.artifacts) ||
+        response.artifacts.some(artifact=>!token(artifact?.id))) {
+      throw new Error('OpenSpec status response is missing valid artifact IDs for '+change+'.');
+    }
+    return response;
   }
 
   return {
@@ -145,14 +161,50 @@ function createOpenSpecAdapter(root, run = args=>runOpenSpec(root,args)) {
       return [...new Set(changes.map(change=>change.name))].filter(id=>id!=='archive');
     },
 
+    getStatus,
+
     async listArtifacts(change) {
-      await checkChange(change);
-      const response = await json(['status','--change',change,'--json']);
-      if (response.changeName !== change || !Array.isArray(response.artifacts) ||
-          response.artifacts.some(artifact=>!token(artifact?.id))) {
-        throw new Error('OpenSpec status response is missing valid artifact IDs for '+change+'.');
-      }
+      const response = await getStatus(change);
       return [...new Set(response.artifacts.map(artifact=>artifact.id))].filter(id=>!reserved.has(id));
+    },
+
+    async getApply(change) {
+      await checkChange(change);
+      const response = await json(['instructions','apply','--change',change,'--json']);
+      if (response.changeName!==change || !['ready','blocked','all_done'].includes(response.state) ||
+          typeof response.instruction!=='string') {
+        throw new Error('OpenSpec returned unsupported apply instructions.');
+      }
+      return response;
+    },
+
+    async archive(change,syncSpecs) {
+      const status = await getStatus(change);
+      const archive = 'openspec/changes/archive';
+      async function checkOptional(relative,kind) {
+        try { await resolveWorkspacePath(root,relative,kind); }
+        catch (error) { if (error.code!=='ENOENT') throw error; }
+      }
+      await checkOptional(archive,'directory');
+      if (syncSpecs) {
+        await checkOptional('openspec/specs','directory');
+        const prefix = 'openspec/changes/'+change+'/specs/';
+        for (const file of status.artifactPaths?.specs?.existingOutputPaths ?? []) {
+          const relative = path.relative(root,file).split(path.sep).join('/');
+          if (!relative.startsWith(prefix) || !relative.endsWith('/spec.md')) {
+            throw new Error('OpenSpec reported a delta spec outside the selected change.');
+          }
+          await resolveWorkspacePath(root,relative);
+          await checkOptional('openspec/specs/'+relative.slice(prefix.length),'file');
+        }
+      }
+      const response = await json(['archive',change,'--yes','--json',...(syncSpecs?[]:['--skip-specs'])]);
+      const result = response.archive;
+      if (result?.change!==change || typeof result.archivedAs!=='string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,255}$/.test(result.archivedAs)) {
+        throw new Error('OpenSpec returned an unsupported archive response. Refresh Changes to check the workspace.');
+      }
+      await resolveWorkspacePath(root,archive+'/'+result.archivedAs,'directory');
+      return result;
     },
 
     async getInstructions(change,artifact) {

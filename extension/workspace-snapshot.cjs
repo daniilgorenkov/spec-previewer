@@ -2,7 +2,7 @@ const fs = require('node:fs/promises');
 const {readWorkspaceFile,resolveWorkspacePath} = require('./workspace-files.cjs');
 
 const manifestPath = 'architecture/architecture.yaml';
-const supported = key => /^(?:specs\/.+\/spec\.md|changes\/(?!archive\/)[^/]+\/(?:specs\/.+\/spec\.md|(?:proposal|design|tasks|README)\.md))$/.test(key);
+const supported = key => /^(?:specs\/.+\/spec\.md|changes\/(?!archive\/)[^/]+\/(?:specs\/.+\/spec\.md|(?:proposal|design|tasks|architecture|README)\.md))$/.test(key);
 
 async function snapshotWorkspace(root, {parseArchitecture,readSpecArchitecture,composeSpecArchitecture}, requestedChange) {
   const documents = Object.create(null);

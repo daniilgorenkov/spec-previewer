@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArchitectureView } from './architecture-view';
 import { PromptBuilder } from './prompt-builder';
+import { VllmConnection, type ModelConnection } from './vllm-connection';
 import { ManifestView, evidenceKey, type EvidenceReply } from './manifest-view';
 import { buildManifestWorkspace } from './manifest-workspace';
 import type { ArchitectureContract, Evidence } from './architecture-contract';
@@ -19,12 +20,29 @@ type Snapshot = {revision:number; files?:ProjectFiles; contract?:ArchitectureCon
 function App() {
   const [showPrompt,setShowPrompt] = useState(false);
   const [promptOpened,setPromptOpened] = useState(false);
+  const [connection,setConnection] = useState<ModelConnection>({baseUrl:'',model:'',token:''});
+  const [connectionResult,setConnectionResult] = useState<{message:string;error?:boolean}>();
+  const [checking,setChecking] = useState(false);
+  const connectionRequest = useRef(0);
   const [snapshot,setSnapshot] = useState<Snapshot>();
   const [error,setError] = useState('');
   const [evidence,setEvidence] = useState<Record<string,EvidenceReply & {revision:number}>>({});
   useEffect(()=>{
     const receive = (event:MessageEvent)=>{
       const message = event.data;
+      if (message?.type==='promptResult' && message.action==='checkConnection' && message.requestId===connectionRequest.current) {
+        setChecking(false);
+        if (message.error) setConnectionResult({message:message.error,error:true});
+        else {
+          const {available,model,models,local} = message.value;
+          const listed = models.slice(0,8).join(', ');
+          const summary = model
+            ? available ? 'Model '+model+' is available.' : 'The server does not advertise '+model+'.'
+            : models.length ? 'Available models: '+listed+(models.length>8?'…':'.') : 'The server advertises no models.';
+          const hint = local ? '' : ' Draft generation requires a loopback or private-network IP address.';
+          setConnectionResult({message:'Server reachable. '+summary+hint,error:!available});
+        }
+      }
       if (message?.type==='snapshot') {setSnapshot(message);setEvidence({});setError('');}
       if (message?.type==='error') setError(message.message);
       if (message?.type==='evidence') setEvidence(previous=>({...previous,[message.key]:message}));
@@ -54,8 +72,15 @@ function App() {
         {!showPrompt && <button onClick={()=>send('refresh')}>Refresh</button>}
       </div>
     </header>
-    {promptOpened && <div className="ide-view" hidden={!showPrompt}><PromptBuilder postMessage={postPromptMessage}/></div>}
+    {promptOpened && <div className="ide-view" hidden={!showPrompt}><PromptBuilder postMessage={postPromptMessage} connection={connection}/></div>}
     <div className="ide-view" hidden={showPrompt}>
+      <VllmConnection connection={connection} checking={checking} result={connectionResult}
+        onChange={value=>{setConnection(value);setConnectionResult(undefined);}}
+        onCheck={()=>{
+          setChecking(true);
+          setConnectionResult(undefined);
+          postPromptMessage({type:'prompt',action:'checkConnection',requestId:--connectionRequest.current,connection});
+        }}/>
       {!!snapshot?.architectureChanges?.length && <div className="architecture-toolbar">
         <label>Architecture view <select value={snapshot.previewChange ?? ''}
           onChange={event=>send('previewArchitecture',{change:event.target.value})}>

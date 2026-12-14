@@ -1,24 +1,26 @@
 import React, { useCallback,useEffect,useRef,useState } from 'react';
 import { MAX_PROMPT_INPUT } from './prompt-composer';
+import type { ModelConnection } from './vllm-connection';
 
-type Action = 'loadTemplate'|'saveTemplate'|'resetTemplate'|'listChanges'|'createChange'|'listArtifacts'|'generate'|'copy'|'copyResponse'|'commitDraft';
+type Action = 'loadTemplate'|'saveTemplate'|'resetTemplate'|'listChanges'|'createChange'|'copyDraft'|'generatePlan'|'listPlanFiles'|'applyChange'|'archiveChange';
+type PlanProgress = {phase:'status'|'drafting';files:string[];completed:number};
 
-export function PromptBuilder({postMessage}:{postMessage:(message:unknown)=>void}) {
+export function PromptBuilder({postMessage,connection}:{
+  postMessage:(message:unknown)=>void;
+  connection:ModelConnection;
+}) {
   const [changes,setChanges] = useState<string[]>([]);
-  const [artifacts,setArtifacts] = useState<string[]>([]);
   const [change,setChange] = useState('');
   const [creating,setCreating] = useState(false);
   const [newChange,setNewChange] = useState('');
-  const [artifact,setArtifact] = useState('');
-  const [capability,setCapability] = useState('');
-  const [target,setTarget] = useState('');
-  const [skipSigning,setSkipSigning] = useState(false);
   const [request,setRequest] = useState('');
   const [includeArchitecture,setIncludeArchitecture] = useState(true);
   const [template,setTemplate] = useState('');
-  const [preview,setPreview] = useState('');
-  const [response,setResponse] = useState('');
+  const [plan,setPlan] = useState<{path:string;text:string}[]>([]);
+  const [planPath,setPlanPath] = useState('');
   const [pending,setPending] = useState<Action>();
+  const [progress,setProgress] = useState<PlanProgress>();
+  const [canceling,setCanceling] = useState(false);
   const [error,setError] = useState('');
   const [status,setStatus] = useState('');
   const requestId = useRef(0);
@@ -27,13 +29,24 @@ export function PromptBuilder({postMessage}:{postMessage:(message:unknown)=>void
     setPending(action);
     setError('');
     setStatus('');
+    setProgress(undefined);
+    setCanceling(false);
     postMessage({type:'prompt',requestId:++requestId.current,action,...fields});
   },[postMessage]);
 
   useEffect(()=>{
     const receive = (event:MessageEvent)=>{
       const reply = event.data;
-      if (reply?.type!=='promptResult' || reply.requestId!==requestId.current) return;
+      if (reply?.requestId!==requestId.current) return;
+      if (reply.type==='planProgress') {
+        if (reply.phase==='saved') {
+          const draft = reply.draft;
+          setPlan(previous=>[...previous.filter(file=>file.path!==draft.path),draft]);
+          setPlanPath(previous=>previous || draft.path);
+        } else setProgress(reply);
+        return;
+      }
+      if (reply.type!=='promptResult') return;
       setPending(undefined);
       if (reply.error) {
         setError(reply.error);
@@ -49,8 +62,6 @@ export function PromptBuilder({postMessage}:{postMessage:(message:unknown)=>void
           break;
         case 'resetTemplate':
           setTemplate(reply.value);
-          setPreview('');
-          setResponse('');
           setStatus('Default architecture template restored.');
           break;
         case 'listChanges':
@@ -60,33 +71,30 @@ export function PromptBuilder({postMessage}:{postMessage:(message:unknown)=>void
         case 'createChange':
           setChanges(previous=>[reply.value,...previous.filter(id=>id!==reply.value)]);
           setChange(reply.value);
-          setArtifact('');
-          setArtifacts([]);
           setNewChange('');
           setCreating(false);
-          send('listArtifacts',{change:reply.value});
+          setStatus('Change created. Generate its plan when ready.');
           break;
-        case 'listArtifacts':
-          setArtifacts(reply.value);
-          setArtifact(reply.value.includes('proposal') ? 'proposal' : (reply.value[0] ?? ''));
-          if (!reply.value.length) setStatus('This change has no supported artifacts.');
+        case 'listPlanFiles':
+        case 'generatePlan':
+          setPlan(reply.value);
+          setPlanPath(previous=>reply.value.some((file:{path:string})=>file.path===previous)
+            ? previous : reply.value[0]?.path ?? '');
+          if (reply.action==='generatePlan') setStatus(reply.value.length ? 'Plan files ready for review.' : 'No plan files were generated.');
           break;
-        case 'generate':
-          setPreview(reply.value.prompt);
-          setResponse(reply.value.response ?? '');
-          setTarget(reply.value.target ?? '');
-          if (reply.value.inferenceError) setError(reply.value.inferenceError);
-          else setStatus(reply.value.truncated ? 'Draft reached the model’s output limit.' : 'Draft generated.');
+        case 'applyChange':
+          setStatus(reply.value.message);
           break;
-        case 'commitDraft':
-          setTarget('');
-          setStatus('Committed '+reply.value.path+' ('+reply.value.commit+').');
+        case 'archiveChange':
+          if (reply.value.canceled) break;
+          setChanges(previous=>previous.filter(id=>id!==reply.value.change));
+          setChange('');
+          setPlan([]);
+          setPlanPath('');
+          setStatus(reply.value.message);
           break;
-        case 'copyResponse':
+        case 'copyDraft':
           setStatus('Draft copied.');
-          break;
-        case 'copy':
-          setStatus('Prompt copied.');
           break;
       }
     };
@@ -95,81 +103,71 @@ export function PromptBuilder({postMessage}:{postMessage:(message:unknown)=>void
     return ()=>window.removeEventListener('message',receive);
   },[send]);
 
-  function invalidatePreview() {
-    setPreview('');
-    setResponse('');
-    setTarget('');
+  function clearPlan() {
+    setPlan([]);
+    setPlanPath('');
+    setError('');
     setStatus('');
   }
+
+  const generating = pending==='generatePlan';
+  const selected = plan.find(draft=>draft.path===planPath);
+  const progressText = progress?.files.length
+    ? 'Drafting '+progress.files.join(', ')+' · '+progress.completed+' completed'
+    : progress?.phase==='drafting' ? 'Preparing the next artifact · '+progress.completed+' completed' : 'Checking OpenSpec artifacts…';
 
   return <section className="prompt-builder" aria-label="Prompt Builder">
     <form className="prompt-composer" onSubmit={event=>{
       event.preventDefault();
-      invalidatePreview();
-      if (creating) send('createChange',{change:newChange.trim(),request});
-      else send('generate',{change,artifact,capability:capability.trim(),request,includeArchitecture,template});
+      if (creating) {
+        clearPlan();
+        send('createChange',{change:newChange.trim(),request});
+      }
+      else send('generatePlan',{change,request,connection,includeArchitecture,template});
     }}>
       <h2>Prompt Builder</h2>
       <div className="prompt-controls">
         <button type="button" disabled={!!pending} aria-expanded={creating} onClick={()=>{
           setCreating(!creating);
-          setError('');
-          invalidatePreview();
+          clearPlan();
         }}>{creating?'Cancel New Change':'New Change'}</button>
         <label>OpenSpec change
           <select value={change} disabled={creating || !!pending || !changes.length} onChange={event=>{
-            setChange(event.target.value);
-            setArtifact('');
-            setArtifacts([]);
-            invalidatePreview();
-            setError('');
-            if (event.target.value) send('listArtifacts',{change:event.target.value});
+            const selectedChange = event.target.value;
+            setChange(selectedChange);
+            clearPlan();
+            if (selectedChange) send('listPlanFiles',{change:selectedChange});
           }}>
             <option value="">Select a change</option>
             {changes.map(id=><option key={id}>{id}</option>)}
           </select>
         </label>
-        <label>Artifact
-          <select value={artifact} disabled={creating || !!pending || !artifacts.length} onChange={event=>{
-            setArtifact(event.target.value);
-            invalidatePreview();
-          }}>
-            <option value="">Select an artifact</option>
-            {artifacts.map(id=><option key={id}>{id}</option>)}
-          </select>
-        </label>
         <button type="button" disabled={!!pending} onClick={()=>{
           setChange('');
-          setArtifact('');
           setChanges([]);
-          setArtifacts([]);
-          invalidatePreview();
+          clearPlan();
           send('listChanges');
         }}>Refresh Changes</button>
       </div>
-      {artifact==='specs' && !creating && <label className="prompt-field">Spec capability path
-        <input value={capability} placeholder="search" disabled={!!pending}
-          onChange={event=>{setCapability(event.target.value);invalidatePreview();}} />
-      </label>}
       {creating && <label className="prompt-field">Change name
         <input value={newChange} maxLength={128} placeholder="add-search" disabled={!!pending}
           onChange={event=>setNewChange(event.target.value)} />
       </label>}
       <label className="prompt-field">Your request
         <textarea value={request} maxLength={MAX_PROMPT_INPUT} rows={4} disabled={!!pending}
-          placeholder="Describe what you want the coding agent to do."
-          onChange={event=>{setRequest(event.target.value);invalidatePreview();}}/>
+          placeholder="Describe the change you want to plan."
+          onChange={event=>setRequest(event.target.value)}/>
       </label>
       <label className="prompt-check">
         <input type="checkbox" checked={includeArchitecture} disabled={!!pending}
-          onChange={event=>{setIncludeArchitecture(event.target.checked);invalidatePreview();}}/>
+          onChange={event=>setIncludeArchitecture(event.target.checked)}/>
         Include architecture instructions
       </label>
       <details>
         <summary>Architecture instruction template</summary>
         <label className="prompt-field">Architecture rules
           <textarea value={template} rows={9} maxLength={MAX_PROMPT_INPUT} disabled={!!pending}
-            onChange={event=>{setTemplate(event.target.value);invalidatePreview();}}/>
+            onChange={event=>setTemplate(event.target.value)}/>
         </label>
         <div className="actions">
           <button type="button" disabled={!!pending} onClick={()=>send('saveTemplate',{template})}>Save Template</button>
@@ -178,32 +176,36 @@ export function PromptBuilder({postMessage}:{postMessage:(message:unknown)=>void
       </details>
       <div className="actions">
         <button className="primary" type="submit"
-          disabled={!!pending || !request.trim() || (creating ? !newChange.trim() : !change || !artifact)}>
-          {creating?'Create Change':'Regenerate Prompt'}
+          disabled={!!pending || !request.trim() || (creating ? !newChange.trim() : !change)}>
+          {creating?'Create Change':'Generate Plan'}
         </button>
-        <button type="button" disabled={!!pending || !preview} onClick={()=>send('copy')}>Copy Prompt</button>
+        {generating && <button type="button" disabled={canceling} onClick={()=>{
+          setCanceling(true);
+          postMessage({type:'cancelPlan',requestId:requestId.current});
+        }}>Cancel Generation</button>}
+        {!creating && change && <>
+          <button type="button" disabled={!!pending} onClick={()=>send('applyChange',{change,connection,template})}>Apply Change</button>
+          <button type="button" disabled={!!pending} onClick={()=>send('archiveChange',{change})}>Archive Change</button>
+        </>}
       </div>
+      {(pending || status) && <div role="status">{generating ? canceling ? 'Canceling generation…' : progressText : pending ? 'Working…' : status}</div>}
       {error && <div role="alert" className="warning">{error}</div>}
-      {(pending || status) && <div role="status">{pending === 'generate' ? 'Waiting for local vLLM…' : pending ? 'Working…' : status}</div>}
-      {response && <>
-        <label className="prompt-field">Model draft
-          <textarea value={response} readOnly rows={14} spellCheck={false}/>
+      {!!plan.length && <section className="prompt-result" aria-label="Plan drafts">
+        <h3>Plan drafts</h3>
+        <label className="prompt-field">Plan file
+          <select value={planPath} onChange={event=>setPlanPath(event.target.value)}>
+            {plan.map(draft=><option key={draft.path} value={draft.path}>{draft.path.replace(/^openspec\/changes\/[^/]+\//,'')}</option>)}
+          </select>
         </label>
-        {target && <label className="prompt-check">
-          <input type="checkbox" checked={skipSigning} disabled={!!pending}
-            onChange={event=>setSkipSigning(event.target.checked)}/>
-          Skip GPG signing for this commit
-        </label>}
+        <textarea aria-label="Plan draft" value={selected?.text ?? ''} readOnly rows={14} spellCheck={false}/>
         <div className="actions">
-          <button type="button" disabled={!!pending} onClick={()=>send('copyResponse')}>Copy Draft</button>
-          {target && <button type="button" disabled={!!pending}
-            onClick={()=>send('commitDraft',{skipSigning})}>Apply and Commit Draft</button>}
+          <button type="button" disabled={!selected} onClick={()=>postMessage({type:'openPlanFile',change,path:planPath})}>
+            Open File in Editor
+          </button>
+          <button type="button" disabled={!!pending || !selected} onClick={()=>send('copyDraft',{change,path:planPath})}>Copy Draft</button>
+          <button type="button" disabled={!!pending} onClick={()=>send('listPlanFiles',{change})}>Refresh Files</button>
         </div>
-        {target && <small>{target}</small>}
-      </>}
-      <label className="prompt-field">Generated prompt
-        <textarea value={preview} readOnly rows={14} spellCheck={false}/>
-      </label>
+      </section>}
     </form>
   </section>;
 }

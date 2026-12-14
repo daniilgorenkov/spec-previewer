@@ -79,3 +79,15 @@ button.primary {background:#29476a;border-color:#5284b9}
 .prompt-composer summary{cursor:pointer;color:#a2aec1}
 .prompt-composer details .prompt-field,.prompt-composer details .actions{margin-top:8px}
 .prompt-composer .warning{padding:0}
+
+.prompt-result{display:grid;gap:8px}
+.prompt-result h3{margin:0;font-size:16px}
+
+.workspace-connection{padding:9px 24px;border-bottom:1px solid #303a4b}
+.workspace-connection summary{cursor:pointer;color:#a2aec1}
+.workspace-connection-fields{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin-top:8px}
+.workspace-connection-fields label{flex:1 1 200px;max-width:340px}
+.workspace-connection p{margin:8px 0 0}
+
+.module-search-results{display:flex;flex-wrap:wrap;gap:8px;max-height:150px;overflow:auto;padding:8px 14px;border-bottom:1px solid #35445a}
+.module-search-results button{display:grid;gap:3px;text-align:left}

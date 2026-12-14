@@ -6,7 +6,7 @@ Generate prompts for external coding agents that preserve OpenSpec artifact requ
 
 ### Requirement: Generate a prompt from local OpenSpec instructions
 
-The workspace SHALL discover active changes and available artifacts through the local OpenSpec CLI. It SHALL preserve the native artifact instructions and metadata and combine them with the user’s request. It SHALL provide a preview, regeneration, and clipboard copy.
+The workspace SHALL discover active changes and available artifacts through the local OpenSpec CLI. It SHALL preserve the native artifact instructions and metadata and combine them with the user’s request. It SHALL provide a plan preview and allow copying a reviewed draft.
 
 #### Scenario: Retrieve and copy instructions
 
@@ -42,31 +42,94 @@ The composer SHALL let the user name a new OpenSpec change and save their multil
 
 ### Requirement: Generate an artifact draft with local vLLM
 
-The builder SHALL submit the composed prompt to a local vLLM endpoint when the user regenerates and display the resulting draft for review. It SHALL retain the composed prompt and show an actionable diagnostic if generation fails.
+The builder SHALL submit the composed prompt to a local vLLM endpoint when the user generates a plan and display the resulting draft for review. If generation fails, it SHALL show a diagnostic and preserve the plan files already saved.
 
 #### Scenario: Regenerate an artifact draft
 
-- **WHEN** the user selects Regenerate Prompt and a local model is available
+- **WHEN** the user selects Generate Plan and a local model is available
 - **THEN** the builder sends the composed prompt to that model and displays its response.
+
+#### Scenario: Use the selected workspace model settings
+
+- **WHEN** a workspace defines BASE_URL and MODEL_NAME in its root .env file
+- **THEN** the builder uses those values for vLLM subject to the endpoint policy
+- **AND** the file itself stays out of the prompt.
+
+#### Scenario: Check an endpoint and model from the composer
+
+- **WHEN** a user enters a base URL and model name and selects Check Connection
+- **THEN** the builder queries the endpoint’s model list and reports whether the model is advertised
+- **AND** the request carries no workspace content.
+
+#### Scenario: Use a private-network model server
+
+- **WHEN** the user configures a self-hosted vLLM server with a private-network IP address
+- **THEN** the builder can check the model list and send the composed prompt when the user regenerates
+- **AND** an optional bearer token from the composer authenticates requests for the current panel session.
 
 #### Scenario: The local model is unavailable
 
 - **WHEN** the configured endpoint cannot generate a completion
-- **THEN** the builder shows the error and keeps the original prompt available to copy.
+- **THEN** the builder shows the error and keeps completed plan files available to review.
 
-### Requirement: Apply and commit a reviewed artifact
+### Requirement: Save and review generated plan artifacts
 
-The builder SHALL write a reviewed vLLM draft to the selected OpenSpec artifact and commit that file on explicit user action. The builder SHALL preserve unrelated staged changes and refuse to replace local edits.
+The builder SHALL save each completed draft inside the active change and allow users to preview or open it in the editor. It SHALL preserve an existing file at the target path and leave Git staging and commit decisions to the user.
 
-#### Scenario: Apply an artifact draft
+#### Scenario: Review drafts on disk
 
-- **WHEN** a user reviews a model draft and selects Apply and Commit Draft
-- **THEN** the builder saves and commits only the selected artifact in the current repository.
+- **WHEN** generation completes an artifact
+- **THEN** the builder saves it under the active change and offers it for review
+- **AND** files completed before a later cancellation remain available.
 
-#### Scenario: The target has local edits
+### Requirement: Apply and archive an OpenSpec change
 
-- **WHEN** the target artifact has staged or unstaged local edits
-- **THEN** the builder reports the conflict and preserves those edits.
+The builder SHALL let the user launch the OpenSpec apply skill after native apply checks and supply the architecture rules to the implementation session. It SHALL offer a confirmed archive action that uses the native archive workflow and the user's spec-sync choice.
+
+#### Scenario: Apply a reviewed change
+
+- **WHEN** the user applies a change whose native status permits implementation
+- **THEN** an interactive session runs the installed apply skill with the workspace architecture instructions.
+
+#### Scenario: Archive with spec sync
+
+- **WHEN** the user confirms archiving with spec sync
+- **THEN** OpenSpec updates the current specs and moves the active change to the archive.
+
+### Requirement: Draft the complete OpenSpec plan
+
+For the spec-driven workflow, the builder SHALL draft missing native artifacts in dependency order and produce an architecture.md document when architecture guidance is enabled. It SHALL retain the existing artifacts as inputs and present the saved files for review before starting implementation.
+
+#### Scenario: Draft a new change plan
+
+- **WHEN** a user generates a plan for a new change
+- **THEN** the builder drafts proposal.md, design.md, tasks.md, and a delta spec for each proposed capability
+- **AND** the additional architecture.md describes the affected modules and links to the delta specs that contain architecture declarations.
+
+#### Scenario: Stop a stalled plan
+
+- **WHEN** generation is active
+- **THEN** the builder shows which files are being drafted and allows the user to cancel
+- **AND** generation stops at the plan deadline if the server does not finish in time.
+
+#### Scenario: Configure the model from the workspace
+
+- **WHEN** a user configures vLLM on the workspace front page
+- **THEN** the composer uses those connection settings to generate the plan.
+
+#### Scenario: Extend a partially drafted change
+
+- **WHEN** a native artifact has already been completed or skipped by OpenSpec
+- **THEN** the builder respects that status while drafting the remaining files.
+
+### Requirement: Find nested architecture modules
+
+The workspace SHALL search architecture modules by name or stable ID across all levels and open a selected result in its parent scope.
+
+#### Scenario: Find an applied module after archiving
+
+- **WHEN** a module remains in the current architecture under a parent subsystem after a change is archived
+- **THEN** the user can find it from the overview and open its canvas block and specification bindings.
 
 ### Requirement: Customize architecture guidance
 
@@ -84,7 +147,7 @@ The workspace SHALL optionally include the applied project architecture and an e
 
 ```yaml architecture
 version: 1
-affects: [ide-host, ide-webview, workspace-snapshot, architecture-contract, spec-architecture, openspec-project]
+affects: [ide-host, ide-webview, workspace-snapshot, architecture-contract, spec-architecture, openspec-project, architecture-canvas]
 modules:
   - id: prompt-builder
     name: Prompt Builder
@@ -117,11 +180,16 @@ modules:
     implementation:
       - {path: extension/prompt-template.cjs, kind: file}
   - {id: vllm-client, name: Local vLLM client, parentId: ide-host, implementation: [{path: extension/vllm-client.cjs, kind: file}]}
-  - {id: prompt-artifact-commit, name: Reviewed artifact commit, parentId: ide-host, implementation: [{path: extension/prompt-artifact.cjs, kind: file}]}
+  - {id: prompt-artifact-commit, name: OpenSpec artifact storage, parentId: ide-host, implementation: [{path: extension/prompt-artifact.cjs, kind: file}]}
+  - {id: openspec-plan, name: OpenSpec plan drafting, parentId: ide-host, implementation: [{path: extension/prompt-plan.cjs, kind: file}]}
+  - {id: openspec-apply-runner, name: OpenSpec apply runner, parentId: ide-host, implementation: [{path: extension/openspec-apply.cjs, kind: file}]}
 relations:
   - {id: prompt-builder-to-ide-host, source: prompt-builder, target: ide-host, type: publishes_to}
+  - {id: ide-host-to-openspec-apply-runner, source: ide-host, target: openspec-apply-runner, type: calls}
   - {id: ide-host-to-prompt-artifact-commit, source: ide-host, target: prompt-artifact-commit, type: calls}
+  - {id: ide-host-to-openspec-plan, source: ide-host, target: openspec-plan, type: calls}
   - {id: ide-host-to-vllm-client, source: ide-host, target: vllm-client, type: calls}
+  - {id: vllm-client-to-workspace-files, source: vllm-client, target: workspace-files, type: calls}
   - {id: ide-host-to-openspec-cli, source: ide-host, target: openspec-cli, type: calls}
   - {id: ide-host-to-prompt-composer, source: ide-host, target: prompt-composer, type: calls}
   - {id: ide-host-to-prompt-template-storage, source: ide-host, target: prompt-template-storage, type: calls}

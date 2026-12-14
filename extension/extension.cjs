@@ -9,8 +9,13 @@ const {relativePath,readWorkspaceFile,evidenceRange} = require('./workspace-file
 const {createOpenSpecAdapter,runOpenSpec} = require('./openspec-cli.cjs');
 const {createPromptTemplateStorage} = require('./prompt-template.cjs');
 const {createPromptBuilder} = require('./prompt-builder.cjs');
-const {generateArtifact} = require('./vllm-client.cjs');
-const {createArtifactCommitter} = require('./prompt-artifact.cjs');
+const {checkConnection,generateArtifact} = require('./vllm-client.cjs');
+const {resolveVllmSettings} = require('./vllm-settings.cjs');
+const {createArtifactStore} = require('./prompt-artifact.cjs');
+const {prepareApplySession} = require('./openspec-apply.cjs');
+const {createPlanDrafter} = require('./prompt-plan.cjs');
+
+const applyTerminals = new Map();
 
 async function open(context) {
   if (!vscode.workspace.isTrusted) return vscode.window.showWarningMessage('Spec Previewer requires a trusted workspace.');
@@ -19,22 +24,98 @@ async function open(context) {
   const folder = folders.length === 1 ? folders[0] : await vscode.window.showWorkspaceFolderPick();
   if (!folder || folder.uri.scheme !== 'file') return;
   const root = await fs.realpath(folder.uri.fsPath);
+  function modelSettings(overrides) {
+    const settings = vscode.workspace.getConfiguration('specPreviewer');
+    return resolveVllmSettings(root,{
+      baseUrl:settings.get('vllmBaseUrl'),
+      model:settings.get('vllmModel').trim(),
+      apiKey:process.env.VLLM_API_KEY,
+    },overrides);
+  }
+  const openSpecPath = ()=>vscode.workspace.getConfiguration('specPreviewer').get('openSpecPath');
+  const adapter = createOpenSpecAdapter(root,args=>runOpenSpec(root,args,openSpecPath()));
+  const artifacts = createArtifactStore(root);
+
+  async function applyChange({change,connection,template}) {
+    const instructions = await adapter.getApply(change);
+    if (instructions.state==='blocked') {
+      const missing = instructions.missingArtifacts?.join(', ');
+      throw new Error('OpenSpec apply is blocked.'+(missing?' Missing artifacts: '+missing+'.':' '+instructions.instruction));
+    }
+    if (instructions.state==='all_done') return {message:'All OpenSpec tasks are complete. The change can be archived.'};
+    const key = JSON.stringify([root,change]);
+    const existing = applyTerminals.get(key);
+    if (existing) {
+      existing.show();
+      return {message:'Opened the running OpenCode session for '+change+'.'};
+    }
+    const rules = typeof template==='string' && template.trim() && template.length<=architecture.MAX_PROMPT_INPUT
+      ? template : architecture.DEFAULT_ARCHITECTURE_TEMPLATE;
+    const session = await prepareApplySession(root,{
+      change,instructions,rules,settings:await modelSettings(connection),openSpecPath:openSpecPath(),
+    });
+    try {
+      const terminal = vscode.window.createTerminal({
+        name:'OpenSpec Apply · '+change,cwd:root,shellPath:session.program,shellArgs:session.args,env:session.env,
+      });
+      applyTerminals.set(key,terminal);
+      const closed = vscode.window.onDidCloseTerminal(async closedTerminal=>{
+        if (closedTerminal!==terminal) return;
+        closed.dispose();
+        applyTerminals.delete(key);
+        await fs.rm(session.configuration,{force:true,recursive:true}).catch(()=>{});
+      });
+      terminal.show();
+    } catch (error) {
+      await fs.rm(session.configuration,{force:true,recursive:true}).catch(()=>{});
+      throw error;
+    }
+    return {message:'OpenCode is applying '+change+'. Follow its progress in the terminal.'};
+  }
+
+  async function archiveChange(change) {
+    const status = await adapter.getStatus(change);
+    const apply = await adapter.getApply(change);
+    const incomplete = status.artifacts.filter(artifact=>!['done','skipped'].includes(artifact.status)).map(artifact=>artifact.id);
+    const remaining = apply.progress?.remaining ?? 0;
+    const notes = [];
+    if (incomplete.length) notes.push('Incomplete artifacts: '+incomplete.join(', ')+'.');
+    if (remaining) notes.push(remaining+' incomplete task'+(remaining===1?'':'s')+'.');
+    if (apply.state!=='all_done' && applyTerminals.has(JSON.stringify([root,change]))) {
+      notes.push('An OpenCode apply session is still open. Finish or stop it before confirming.');
+    }
+    const hasSpecs = !!status.artifactPaths?.specs?.existingOutputPaths?.length;
+    const sync = 'Sync Specs and Archive';
+    const without = hasSpecs ? 'Archive Without Sync' : 'Archive Change';
+    const chosen = await vscode.window.showWarningMessage('Archive OpenSpec change '+change+'?',{
+      modal:true,detail:[...notes,
+        hasSpecs ? 'Sync applies the delta specs to the current specs. The change directory will move to the archive.'
+          : 'The change directory will move to the archive.',
+      ].join(' '),
+    },...(hasSpecs?[sync,without]:[without]));
+    if (!chosen) return {canceled:true};
+    const syncSpecs = chosen===sync;
+    if (syncSpecs) {
+      const preview = await snapshotWorkspace(root,architecture,change);
+      if (preview.manifestError || (preview.architectureChanges?.includes(change) && !preview.previewApplied)) {
+        throw new Error(preview.manifestError || preview.diagnostics?.join('\n') || 'The proposed architecture is invalid.');
+      }
+    }
+    const result = await adapter.archive(change,syncSpecs);
+    const specs = syncSpecs ? result.specsUpdated ? ' Current specs updated.' : ' No current spec updates were reported.' : '';
+    return {change,message:'Archived '+change+' to openspec/changes/archive/'+result.archivedAs+'.'+specs};
+  }
+
+  const generate = async (text,overrides,signal)=>generateArtifact(text,{...await modelSettings(overrides),signal});
   const prompt = createPromptBuilder({
-    adapter:createOpenSpecAdapter(root,args=>runOpenSpec(root,args,vscode.workspace.getConfiguration('specPreviewer').get('openSpecPath'))),
+    adapter,
+    draftPlan:createPlanDrafter(root,adapter,generate,architecture.composePrompt),
     templates:createPromptTemplateStorage(context.globalState,architecture.DEFAULT_ARCHITECTURE_TEMPLATE,architecture.MAX_PROMPT_INPUT),
-    composePrompt:architecture.composePrompt,
     buildArchitectureContext:architecture.buildArchitectureContext,
     maxInput:architecture.MAX_PROMPT_INPUT,
     writeClipboard:text=>vscode.env.clipboard.writeText(text),
-    commitArtifact:createArtifactCommitter(root),
-    generateArtifact:text=>{
-      const settings = vscode.workspace.getConfiguration('specPreviewer');
-      return generateArtifact(text,{
-        baseUrl:settings.get('vllmBaseUrl'),
-        model:settings.get('vllmModel').trim(),
-        apiKey:process.env.VLLM_API_KEY,
-      });
-    },
+    artifacts,applyChange,archiveChange,
+    checkConnection:async overrides=>checkConnection(await modelSettings(overrides)),
   });
   const assets = vscode.Uri.joinPath(context.extensionUri,'webview');
   const panel = vscode.window.createWebviewPanel('specPreviewer','Spec Previewer · '+folder.name,vscode.ViewColumn.Active,{enableScripts:true,retainContextWhenHidden:true,localResourceRoots:[assets]});
@@ -75,14 +156,30 @@ async function open(context) {
   subscriptions.push(panel.webview.onDidReceiveMessage(async message => {
     if (!message || typeof message !== 'object') return;
     if (message.type === 'ready' || message.type === 'refresh') { await refresh(); return; }
+    if (message.type === 'openPlanFile' && vscode.workspace.isTrusted) {
+      try {
+        const {location} = await artifacts.open(message.change,message.path);
+        const document = await vscode.workspace.openTextDocument(vscode.Uri.file(location));
+        await vscode.window.showTextDocument(document,{viewColumn:vscode.ViewColumn.Beside,preserveFocus:true});
+      } catch (error) { vscode.window.showWarningMessage(error.message); }
+      return;
+    }
+    if (message.type === 'cancelPlan' && Number.isSafeInteger(message.requestId)) {
+      await prompt({action:'cancelPlan',requestId:message.requestId});
+      return;
+    }
     if (message.type === 'prompt' && Number.isSafeInteger(message.requestId)) {
       if (!vscode.workspace.isTrusted) return;
       const reply = {type:'promptResult',requestId:message.requestId,action:message.action};
-      try { reply.value = await prompt(message,current); }
+      try {
+        reply.value = await prompt(message,current,progress=>{
+          if (!disposed) void panel.webview.postMessage({type:'planProgress',requestId:message.requestId,...progress});
+        });
+      }
       catch (error) { reply.error = error.message; }
       if (!disposed) {
         await panel.webview.postMessage(reply);
-        if (['createChange','commitDraft'].includes(message.action) && !reply.error) await refresh();
+        if (['createChange','generatePlan','archiveChange'].includes(message.action)) await refresh();
       }
       return;
     }
@@ -133,7 +230,7 @@ async function open(context) {
       } else vscode.window.showWarningMessage(error.message);
     }
   }));
-  panel.onDidDispose(()=>{disposed=true;clearTimeout(timer);for(const d of subscriptions)d.dispose();});
+  panel.onDidDispose(()=>{disposed=true;void prompt({action:'cancelPlan'});clearTimeout(timer);for(const d of subscriptions)d.dispose();});
   panel.webview.html='<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src '+panel.webview.cspSource+' \'unsafe-inline\'; script-src \'nonce-'+nonce+'\';"><link rel="stylesheet" href="'+css+'"></head><body><div id="root"></div><script type="module" nonce="'+nonce+'" src="'+js+'"></script></body></html>';
 }
 

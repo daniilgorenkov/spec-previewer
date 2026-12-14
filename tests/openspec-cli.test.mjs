@@ -116,3 +116,21 @@ test('rejects a CLI root that differs from the selected workspace before creatin
   await expect(createOpenSpecAdapter(root,run).createChange('add-search','Request')).rejects.toThrow('outside the selected workspace');
   expect(run.mock.calls).toEqual([[['list','--changes','--json']]]);
 });
+
+test('retrieves native apply state and archives with the requested spec behavior',async()=>{
+  await mkdir(join(root,'openspec/changes/archive/2026-01-01-demo'),{recursive:true});
+  const run = vi.fn(async args=>{
+    if (args[0]==='instructions') return JSON.stringify({changeName:'demo',state:'ready',
+      instruction:'Implement the pending tasks',progress:{remaining:1}});
+    if (args[0]==='status') return JSON.stringify({changeName:'demo',artifacts:[]});
+    return JSON.stringify({archive:{change:'demo',archivedAs:'2026-01-01-demo',specsUpdated:false}});
+  });
+  const adapter = createOpenSpecAdapter(root,run);
+  await expect(adapter.getApply('demo')).resolves.toMatchObject({state:'ready',progress:{remaining:1}});
+  await expect(adapter.archive('demo',false)).resolves.toMatchObject({archivedAs:'2026-01-01-demo'});
+  expect(run.mock.calls).toEqual([
+    [['instructions','apply','--change','demo','--json']],
+    [['status','--change','demo','--json']],
+    [['archive','demo','--yes','--json','--skip-specs']],
+  ]);
+});

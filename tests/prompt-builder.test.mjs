@@ -63,23 +63,24 @@ relations: [{id: reads, source: child, target: parent, type: reads_from}]
     const snapshot = await snapshotModule.snapshotWorkspace(root,architecture,'demo');
     expect(snapshot.contract.modules.find(module=>module.id==='child').name).toBe('Draft child');
     const writeClipboard = vi.fn();
-    const getInstructions = vi.fn(async()=>original);
+    const proposal = {path:'openspec/changes/demo/proposal.md',text:'Model draft'};
+    const artifacts = {save:vi.fn(),list:async()=>[proposal],open:async()=>proposal};
+    const draftPlan = vi.fn(async ({onDraft})=>onDraft(proposal));
     const handle = promptModule.createPromptBuilder({
-      adapter:{getInstructions},composePrompt,buildArchitectureContext,maxInput:MAX_PROMPT_INPUT,writeClipboard,
-      generateArtifact:async()=>({text:'Model draft',truncated:false}),
+      draftPlan,artifacts,buildArchitectureContext,maxInput:MAX_PROMPT_INPUT,writeClipboard,
     });
-    const input = {action:'generate',change:'demo',artifact:'specs',request:'Add search',includeArchitecture:true,template:'Custom rules'};
-    const {prompt,response} = await handle(input,snapshot);
-    expect(response).toBe('Model draft');
+    const input = {action:'generatePlan',change:'demo',request:'Add search',includeArchitecture:true,template:'Custom rules'};
+    const [draft] = await handle(input,snapshot);
+    const {architecture:options} = draftPlan.mock.calls[0][0];
     for (const text of ['Applied description','"parentId": "parent"','openspec/specs/example/spec.md',
-      '"type": "reads_from"','removeModules','Custom rules']) expect(prompt).toContain(text);
-    expect(prompt).not.toContain('Draft child');
-    await handle({action:'copy'},snapshot);
-    expect(writeClipboard).toHaveBeenCalledWith(prompt);
-    const {prompt:disabled} = await handle({...input,includeArchitecture:false},snapshot);
-    expect(disabled).toContain(original.context);
-    expect(disabled).not.toMatch(/Applied description|Custom rules/);
-    expect(getInstructions).toHaveBeenCalledTimes(2);
+      '"type": "reads_from"','removeModules']) expect(options.context).toContain(text);
+    expect(options.context).not.toContain('Draft child');
+    expect(options.template).toBe('Custom rules');
+    await handle({action:'copyDraft',change:'demo',path:draft.path},snapshot);
+    expect(writeClipboard).toHaveBeenCalledWith('Model draft');
+    expect(artifacts.save).toHaveBeenCalledWith('demo',proposal);
+    await handle({...input,includeArchitecture:false},snapshot);
+    expect(draftPlan.mock.calls[1][0].architecture).toBeUndefined();
   } finally {
     await rm(root,{recursive:true,force:true});
   }
@@ -89,4 +90,36 @@ test('reports a missing or invalid applied architecture and describes the declar
   expect(buildArchitectureContext()).toContain('no applied architecture declarations');
   expect(buildArchitectureContext(undefined,'Invalid declaration')).toContain('Invalid declaration');
   expect(buildArchitectureContext()).toContain('publishes_to');
+});
+
+
+test('cancels a stalled plan and lets the user retry',async()=>{
+  const draftPlan = vi.fn(({signal,onProgress})=>new Promise((resolve,reject)=>{
+    onProgress({phase:'drafting',files:['proposal.md'],completed:0});
+    signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+  }));
+  const handle = promptModule.createPromptBuilder({draftPlan,artifacts:{list:async()=>[]},maxInput:MAX_PROMPT_INPUT});
+  const input = {action:'generatePlan',requestId:1,change:'demo',request:'Add search',includeArchitecture:false};
+  const progress = vi.fn();
+  const running = handle(input,undefined,progress);
+  const canceled = expect(running).rejects.toThrow('Plan generation canceled');
+  await handle({action:'cancelPlan',requestId:1});
+  await canceled;
+  expect(progress).toHaveBeenCalledWith({phase:'drafting',files:['proposal.md'],completed:0});
+  expect(draftPlan.mock.calls[0][0].signal.aborted).toBe(true);
+  draftPlan.mockResolvedValueOnce([]);
+  await expect(handle({...input,requestId:2})).resolves.toEqual([]);
+});
+
+test('enforces a total deadline even if an adapter never settles',async()=>{
+  vi.useFakeTimers();
+  try {
+    const draftPlan = vi.fn(()=>new Promise(()=>{}));
+    const handle = promptModule.createPromptBuilder({draftPlan,maxInput:MAX_PROMPT_INPUT,planTimeout:120000});
+    const running = handle({action:'generatePlan',change:'demo',request:'Add search',includeArchitecture:false});
+    const timeout = expect(running).rejects.toThrow('two-minute time limit');
+    await vi.advanceTimersByTimeAsync(120000);
+    await timeout;
+    expect(draftPlan.mock.calls[0][0].signal.aborted).toBe(true);
+  } finally { vi.useRealTimers(); }
 });

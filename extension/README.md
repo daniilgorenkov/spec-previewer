@@ -6,20 +6,28 @@ The extension opens `architecture/architecture.yaml` when present. Select a modu
 
 OpenSpec-only workspaces use the capability and change canvas. In architecture workspaces, changes map to modules through bound current OpenSpec files. Unmapped changes appear with an explanation.
 
-The workspace canvas loads saved files. Prompt generation works locally without an AI provider.
+The workspace canvas loads saved files. Prompt composition uses the local OpenSpec CLI. Draft generation uses self-hosted vLLM.
 
 ## Prompt Builder
 
 Use **New Change** to start from a request. Enter a kebab-case name such as `add-search`, describe the change in **Your request**, and choose **Create Change**. OpenSpec saves the request in the new change’s README. The builder selects the new change and its proposal artifact when available, ready to generate a prompt. The change and README can also be inspected on the workspace canvas.
 
-Open **Prompt Builder** in the Spec Previewer workspace. Select an active OpenSpec change and artifact, enter your request, then choose **Regenerate Prompt**. Review the result and use **Copy Prompt** to paste it into Codex, OpenCode, or another coding agent.
+Install OpenSpec where the editor can find it on its PATH. For an NVM installation, set **Spec Previewer: Open Spec Path** in User Settings to the absolute path returned by `command -v openspec`. The builder was verified with OpenSpec 1.7.0.
 
-Install OpenSpec where the editor can find it on its PATH. If you installed OpenSpec through NVM and launch your editor from the desktop, set **Spec Previewer: Open Spec Path** in User Settings to the absolute path returned by `command -v openspec` in your shell. On Windows the override accepts an executable ending in `.exe`. Then use **Refresh Changes**. The builder uses the CLI’s JSON commands for change discovery, artifact status, and instructions. It has been verified with OpenSpec 1.7.0. Use **Refresh Changes** after creating or archiving a change outside the builder.
+### Configure vLLM
 
-OpenSpec’s own instructions, project context, rules, templates, and dependencies are included in the prompt. Turn off **Include architecture instructions** to omit Spec Previewer’s additions. The architecture context comes from the current manifest and applied declarations. Edit the template for the current prompt, use **Save Template** to keep it across sessions on this editor installation, or use **Reset to Default** to restore the built-in rules. Prompt generation and clipboard transfer take place locally.
+Open **vLLM connection** on the workspace front page. Enter the base URL and model name, then use **Check Connection** to query the advertised models. Blank fields use the workspace `.env` values `BASE_URL` and `MODEL_NAME`, then editor defaults. The default base URL is `http://127.0.0.1:8000/v1`.
 
-### Generate and commit a model draft
+Draft generation supports loopback and private IPv4 addresses. An optional bearer token stays in the current panel and is cleared when you change the base URL. A loopback server can also use `VLLM_API_KEY` from the editor environment.
 
-**Regenerate Prompt** sends the composed prompt to a local vLLM server. The default **Spec Previewer: Vllm Base Url** is `http://127.0.0.1:8000/v1`. Set **Spec Previewer: Vllm Model** if the server advertises multiple model IDs. If your server uses authentication, launch the editor with `VLLM_API_KEY` in its environment.
+### Draft the complete change
 
-Review the model draft, then use **Apply and Commit Draft** to save and commit the selected artifact. For specs, enter the capability path before regenerating. The editor displays the exact target and keeps other staged files out of the commit. If Git signing fails, the draft remains staged. You can retry the same draft after fixing signing or choose **Skip GPG signing for this commit**.
+Open **Prompt Builder**, select a change, enter your request, and choose **Generate Plan**. The builder follows OpenSpec’s artifact dependencies to draft missing proposal, design, delta specs, and tasks files. With architecture guidance enabled it also adds `architecture.md`. Machine-readable declarations belong in the delta specs so they can be carried into the applied requirements.
+
+The composer shows which files are being drafted. Use **Cancel Generation** to stop the run. The whole plan has a two-minute deadline.
+
+Each draft is saved inside the change as soon as its generation finishes. Review the saved files in **Plan file** or use **Open File in Editor** to inspect and edit them. A canceled run keeps the files already saved, and another run drafts the missing artifacts.
+
+Choose **Apply Change** after reviewing the plan. Spec Previewer checks OpenSpec’s apply state and starts the installed `openspec-apply-change` skill in an interactive OpenCode terminal with the selected vLLM model and architecture rules. Install OpenCode and the apply skill in the workspace before using this action.
+
+Choose **Archive Change** to move an active change into the OpenSpec archive. When delta specs exist, the confirmation offers to sync them into current specs so the architecture declarations carry forward. Staging and committing remain separate Git actions.

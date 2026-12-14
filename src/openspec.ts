@@ -12,7 +12,7 @@ export const OVERVIEW = 'overview';
 
 const canonicalPattern = /^specs\/(.+)\/spec\.md$/;
 const deltaPattern = /^changes\/([^/]+)\/specs\/(.+)\/spec\.md$/;
-const artifactPattern = /^changes\/([^/]+)\/(proposal|design|tasks|README)\.md$/;
+const artifactPattern = /^changes\/([^/]+)\/(proposal|design|tasks|architecture|README)\.md$/;
 
 function validPath(path: string) {
   return !path.split('/').some(part => !part || part === '.' || part === '..');
@@ -140,7 +140,7 @@ export function buildOpenSpec(files: ProjectFiles): OpenSpecProject {
     add(overview,virtual(id,name,'change','group:changes',summary,id));
     add(detail,virtual(id,name,'change',null,summary,id));
     views.set(id,{title:'Change · '+name,graph:detail});
-    for(const artifact of ['proposal','design','tasks','README']) {
+    for(const artifact of ['proposal','design','tasks','architecture','README']) {
       const path=change.artifacts.get(artifact);
       if(path) merge(detail,documentGraph(path,files[path],'file:'+path,artifact+'.md','artifact',id,id));
     }
