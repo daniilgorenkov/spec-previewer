@@ -22,8 +22,41 @@ jobs:
       - run: mkdir -p artifacts && npm run package:ide
       - run: npm run test:ide
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:')
+        with:
+          name: spec-previewer-vsix
+          path: artifacts/*.vsix
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: openspec-browser-preview
           path: artifacts/
           if-no-files-found: ignore
+  release:
+    if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:')
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: spec-previewer-vsix
+      - name: Publish VSIX on GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          shopt -s nullglob
+          packages=(spec-previewer-*.vsix)
+          if [ "${#packages[@]}" -ne 1 ]; then
+            echo 'Expected exactly one versioned VSIX package' >&2
+            exit 1
+          fi
+          package="${packages[0]}"
+          version="${package#spec-previewer-}"
+          version="${version%.vsix}"
+          gh release create "v$version" "$package" --target "$GITHUB_SHA" \
+            --title "Spec Previewer $version" \
+            --notes 'Пакет расширения для VS Code и VSCodium. Инструкции по установке и работе с расширением описаны в README.'

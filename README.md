@@ -1,69 +1,62 @@
 # Spec Previewer
 
-Local-first visual OpenSpec and Markdown explorer. No backend, account, AI model or document upload.
+Spec Previewer показывает архитектуру проекта, спецификации OpenSpec и активные изменения на интерактивной схеме. Расширение для VS Code и VSCodium позволяет подготовить план изменения с помощью своего сервера vLLM, проверить файлы и запустить рабочий процесс OpenSpec.
 
-## Run locally
+## Установка расширения
 
-Requires Node.js 22+ and npm.
+Скачайте файл `.vsix` со страницы [релизов GitHub](https://github.com/daniilgorenkov/spec-previewer/releases) и установите его через **Extensions: Install from VSIX…** в палитре команд редактора. Можно также установить пакет из терминала:
 
 ~~~sh
-npm install
+code --install-extension spec-previewer-0.4.0.vsix
+# Для VSCodium
+codium --install-extension spec-previewer-0.4.0.vsix
+~~~
+
+Откройте доверенную локальную папку проекта и запустите **Spec Previewer: Open Workspace**. Для просмотра достаточно каталога `openspec/` или файла `architecture/architecture.yaml`. Расширение подхватывает сохранённые изменения файлов, а из инспектора можно открыть исходный раздел в редакторе.
+
+## Архитектура и OpenSpec
+
+- На схеме архитектуры можно посмотреть вложенные модули, типизированные связи, привязки к спецификациям, файлы реализации и подтверждающие фрагменты кода.
+- Блоки `yaml architecture` в актуальных требованиях OpenSpec описывают модули, связи и затронутые компоненты. Если таких деклараций достаточно, отдельный манифест не нужен.
+- Активные изменения можно просматривать на схеме отдельно. Если изменение добавляет модуль, перенесите его декларацию в актуальную спецификацию при синхронизации, чтобы после архивации модуль отображался в текущей архитектуре.
+- Если архитектурных данных пока нет, схема OpenSpec показывает текущие возможности, активные изменения, требования и сценарии.
+
+Формат деклараций и привязок описан в [руководстве по архитектуре](docs/ARCHITECTURE_WORKSPACE.md) и [Architecture Contract v1](docs/ARCHITECTURE_CONTRACT.md).
+
+## Подготовка и применение плана
+
+1. Установите [OpenSpec CLI](https://github.com/Fission-AI/OpenSpec) в окружении редактора. Если редактор его не находит, укажите абсолютный путь из `command -v openspec` в пользовательской настройке `specPreviewer.openSpecPath`.
+2. Вверху панели раскройте **vLLM connection**, укажите базовый URL API и имя модели и нажмите **Check Connection**. Для пустых полей расширение использует `BASE_URL` и `MODEL_NAME` из файла `.env` проекта. Для генерации подходит адрес loopback или частный IPv4. При необходимости введите токен.
+3. Справа от схемы откроется **Prompt Builder**. Закладка на правом краю сворачивает и возвращает панель, сохраняя введённый запрос. Выберите активное изменение или создайте новое через **New Change**.
+4. Опишите задачу и нажмите **Generate Plan**. Расширение использует инструкции установленного OpenSpec и отправляет модели запрос, контекст проекта и архитектурные правила, если они включены. Готовые артефакты сразу сохраняются в каталог изменения. При включённых архитектурных правилах план также включает `architecture.md`, а машиночитаемые декларации размещаются в дельтах спецификаций.
+5. Просмотрите файл в **Plan file** или откройте его через **Open File in Editor**. **Cancel Generation** останавливает генерацию и сохраняет уже записанные файлы.
+6. **Apply Change** запускает установленный навык `openspec-apply-change` в OpenCode. После реализации выберите **Archive Change** и при необходимости подтвердите синхронизацию дельт с актуальными спецификациями. Коммит создаётся отдельно через Git.
+
+Просмотр работает локально. Для генерации плана запрос и выбранный контекст отправляются на указанный вами сервер vLLM.
+
+## Версия для браузера
+
+Требуются Node.js 22+ и npm.
+
+~~~sh
+npm ci
 npm run dev
 ~~~
 
-Open the local URL printed by Vite. An example OpenSpec project loads on startup.
+Откройте адрес, который выводит Vite. При запуске загрузится пример OpenSpec. Чтобы загрузить свой проект, выберите **Open OpenSpec folder** и укажите каталог `openspec/`. Отдельный Markdown-файл можно открыть через **Open Markdown**.
 
-1. Click **Open OpenSpec folder** and select your project's openspec directory. A project folder containing exactly one openspec root also works, but selecting openspec directly is faster and avoids enumerating unrelated files.
-2. Inspect current capabilities, active changes and their affected-capability edges.
-3. Double-click a capability or change, use the graph-view selector, or use **Open detailed graph** to inspect its requirements, scenarios and artifacts.
-4. Select a node to preview its content or use **Markdown source** to edit that file.
-5. Export the selected file and replace the corresponding local file yourself if desired. Changes are in-memory only; the browser never silently overwrites your repository.
+Дважды щёлкните по возможности или изменению, чтобы перейти к подробной схеме. Инспектор показывает исходный текст, требования, сценарии и явные ссылки. Через **Edit section** можно изменить текст раздела, через **Add child** — добавить подраздел, а через **Link to node** — создать Markdown-ссылку на другой узел. Правки хранятся в памяти браузера: экспортируйте каждый изменённый файл и сохраните его по нужному пути.
 
-**Open Markdown** retains the original single-file graph mode.
+Импорт поддерживает `openspec/specs/<capability>/spec.md` и артефакты активных изменений `proposal.md`, `design.md`, `tasks.md`, `specs/<capability>/spec.md`. Связь между изменением и возможностью определяется по пути дельты. Иерархия блоков отражает структуру документа. Применение и архивация изменений доступны в расширении.
+
+## Сборка и проверки
 
 ~~~sh
+npm ci
+npm run validate:architecture
 npm test
 npm run build
+npm run package:ide
 ~~~
 
-## OpenSpec input contract
-
-Supports the default spec-driven workflow's Markdown artifacts:
-
-~~~text
-openspec/
-├── specs/<capability>/spec.md
-└── changes/<change>/
-    ├── proposal.md
-    ├── design.md
-    ├── tasks.md
-    └── specs/<capability>/spec.md
-~~~
-
-Capability paths may be nested. Missing artifacts are allowed. Archive folders, YAML, arbitrary custom-schema artifacts and remote stores are not imported.
-
-The overview shows containment edges and change-to-capability edges inferred **only** from delta file paths. A delta without a corresponding current spec is displayed under "No current spec"; this does not assert that the capability is valid or new. The detailed view uses Markdown headings and distinguishes Requirement/Scenario headings and ADDED/MODIFIED/REMOVED/RENAMED groups. For modified/removed requirements, a unique current requirement with the same case-sensitive name after whitespace normalization can be opened from the delta. RENAMED is displayed but not resolved. Task counts come from Markdown list items beginning with checkbox markers (not fenced examples).
-
-Explicit same-file Markdown links are directed reference edges; identical anchors in different files are distinct. Relative Markdown links to imported files are resolved; cross-view references are shown at overview level and in the inspector. Schema evaluation, OpenSpec validation and delta application are not implemented. Graph hierarchy is document structure, not inferred software dependencies. No remote images are loaded.
-
-## Scope
-
-### Visual editor (v0.2)
-
-- Select a parent and collapse/expand its children; this only changes the view. Hidden nodes and their incident edges are omitted. Expand all restores them.
-- Edit a heading's direct body with **Edit section**. Existing descendants and unrelated sections remain intact.
-- Use **Add child** to insert a heading under a selected node, or select **Current specs** in overview to create a draft capability file. A new capability is an unvalidated current-spec scaffold, not an OpenSpec proposal.
-- Drag a connection from a node's handle to another Markdown-backed node, or use the **Link to node** selector (which can target other views). The source receives a standard Markdown link. These are references, not inferred dependencies.
-- Export each edited file and save it under the path shown in the inspector. In-memory edits remain marked until you reload; exporting does not prove they were saved. Opening another document prompts before discarding edited files.
-
-Positions and collapsed state are session-only. Direct file writes, moving/deleting headings, automatic link rewriting on rename, undo history, and OpenSpec validation remain future work.
-
-## VS Code / VSCodium workspace
-
-Run `npm run package:ide` after installing dependencies. Install the resulting VSIX using `code --install-extension artifacts/spec-previewer-0.3.0.vsix` or `codium --install-extension artifacts/spec-previewer-0.3.0.vsix`. Open a trusted local project containing `openspec/`, then run **Spec Previewer: Open Workspace** in the Command Palette. Select and open blocks, inspect scenarios and rules, and click Open in editor to reveal their source. Saved Markdown changes trigger refresh; unsaved buffers are not indexed. The pilot supports one local workspace folder per panel and does not modify files. Browser functionality remains separate.
-
-### Architecture workspace
-
-Open a trusted workspace containing `architecture/architecture.yaml` and run **Spec Previewer: Open Workspace**. Navigate nested modules, inspect typed relationships and evidence, and open bound specifications in the native editor. The IDE can open architecture-only projects. Workspaces with only OpenSpec use the existing capability and change canvas.
-
-Run `npm run validate:architecture` to validate the manifest and repository references. See [the workspace guide](docs/ARCHITECTURE_WORKSPACE.md) for binding coverage, delta mapping, and local file access.
+Пакет расширения появится в `artifacts/`. Для браузерных тестов установите Chromium через `npx playwright install chromium`, затем запустите `npm run test:browser` и `npm run test:ide`.

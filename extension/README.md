@@ -1,33 +1,27 @@
 # Spec Previewer
 
-Explore architecture and its associated specifications from a trusted local VS Code or VSCodium workspace. Run **Spec Previewer: Open Workspace** from the Command Palette.
+Расширение для просмотра архитектуры проекта и спецификаций OpenSpec в VS Code и VSCodium. Откройте доверенную локальную папку и выполните **Spec Previewer: Open Workspace** в палитре команд.
 
-The extension opens `architecture/architecture.yaml` when present. Select a module to inspect its specifications, relationships, implementation bindings, and evidence. Choose **Open subsystem** to drill down. Use the editor buttons to open the original source at the cited range.
-
-OpenSpec-only workspaces use the capability and change canvas. In architecture workspaces, changes map to modules through bound current OpenSpec files. Unmapped changes appear with an explanation.
-
-The workspace canvas loads saved files. Prompt composition uses the local OpenSpec CLI. Draft generation uses self-hosted vLLM.
+Выберите модуль на схеме, чтобы увидеть его связи, спецификации, файлы реализации и подтверждающие фрагменты кода. **Open subsystem** открывает вложенные модули. Кнопки инспектора открывают исходные файлы в редакторе. Архитектура берётся из `architecture/architecture.yaml` и деклараций `yaml architecture` в актуальных требованиях. В проекте без этих данных доступна схема возможностей и изменений OpenSpec.
 
 ## Prompt Builder
 
-Use **New Change** to start from a request. Enter a kebab-case name such as `add-search`, describe the change in **Your request**, and choose **Create Change**. OpenSpec saves the request in the new change’s README. The builder selects the new change and its proposal artifact when available, ready to generate a prompt. The change and README can also be inspected on the workspace canvas.
+Панель по умолчанию открыта справа от схемы. Закладка **Prompt Builder** на правом краю позволяет скрыть и вернуть её, сохраняя запрос и черновики.
 
-Install OpenSpec where the editor can find it on its PATH. For an NVM installation, set **Spec Previewer: Open Spec Path** in User Settings to the absolute path returned by `command -v openspec`. The builder was verified with OpenSpec 1.7.0.
+Установите OpenSpec CLI. Если редактор не видит команду `openspec`, задайте её абсолютный путь в пользовательской настройке `specPreviewer.openSpecPath`.
 
-### Configure vLLM
+### Подключение к vLLM
 
-Open **vLLM connection** on the workspace front page. Enter the base URL and model name, then use **Check Connection** to query the advertised models. Blank fields use the workspace `.env` values `BASE_URL` and `MODEL_NAME`, then editor defaults. The default base URL is `http://127.0.0.1:8000/v1`.
+Раскройте **vLLM connection** вверху рабочей области. Укажите базовый URL OpenAI-совместимого API и имя модели, затем нажмите **Check Connection**. Если оставить поля пустыми, расширение использует `BASE_URL` и `MODEL_NAME` из `.env` рабочей папки, затем настройки редактора. URL по умолчанию — `http://127.0.0.1:8000/v1`.
 
-Draft generation supports loopback and private IPv4 addresses. An optional bearer token stays in the current panel and is cleared when you change the base URL. A loopback server can also use `VLLM_API_KEY` from the editor environment.
+Генерация поддерживает loopback и частные IPv4-адреса. При необходимости укажите bearer-токен. Он хранится до закрытия панели или смены URL. Для loopback также можно использовать `VLLM_API_KEY` из окружения редактора.
 
-### Draft the complete change
+### Генерация, применение и архивация
 
-Use the **Prompt Builder** sidebar beside the architecture canvas. The bookmark on the right hides or reopens it without losing your request or drafts. Select a change, enter your request, and choose **Generate Plan**. The builder follows OpenSpec’s artifact dependencies to draft missing proposal, design, delta specs, and tasks files. With architecture guidance enabled it also adds `architecture.md`. Machine-readable declarations belong in the delta specs so they can be carried into the applied requirements.
+1. Выберите активное изменение или нажмите **New Change** и задайте имя в формате kebab-case, например `add-search`. Поле **Your request** принимает описание задачи. Для нового изменения OpenSpec сохраняет первоначальный запрос в README изменения.
+2. Нажмите **Generate Plan**. Расширение следует зависимостям артефактов OpenSpec и сохраняет готовые файлы в каталоге изменения, включая предложение, проектное решение, дельты спецификаций и задачи. При включённых архитектурных правилах также создаётся `architecture.md`. Декларации для схемы размещаются в дельтах спецификаций.
+3. Выберите сохранённый файл в **Plan file** или нажмите **Open File in Editor**. **Cancel Generation** останавливает генерацию. Уже записанные файлы сохраняются, а повторный запуск готовит недостающие артефакты.
+4. После проверки плана нажмите **Apply Change**. Расширение проверит состояние изменения через OpenSpec и запустит установленный в рабочей папке навык `openspec-apply-change` в интерактивном терминале OpenCode.
+5. Нажмите **Archive Change**, чтобы отправить изменение в архив OpenSpec. Если есть дельты, окно подтверждения предложит перенести их в актуальные спецификации. Это также переносит декларации `yaml architecture` в текущую архитектуру. Добавление файлов в индекс и коммит выполняются отдельно через Git.
 
-The composer shows which files are being drafted. Use **Cancel Generation** to stop the run. The whole plan has a two-minute deadline.
-
-Each draft is saved inside the change as soon as its generation finishes. Review the saved files in **Plan file** or use **Open File in Editor** to inspect and edit them. A canceled run keeps the files already saved, and another run drafts the missing artifacts.
-
-Choose **Apply Change** after reviewing the plan. Spec Previewer checks OpenSpec’s apply state and starts the installed `openspec-apply-change` skill in an interactive OpenCode terminal with the selected vLLM model and architecture rules. Install OpenCode and the apply skill in the workspace before using this action.
-
-Choose **Archive Change** to move an active change into the OpenSpec archive. When delta specs exist, the confirmation offers to sync them into current specs so the architecture declarations carry forward. Staging and committing remain separate Git actions.
+[Исходный код и релизы](https://github.com/daniilgorenkov/spec-previewer)

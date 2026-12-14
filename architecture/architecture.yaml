@@ -418,13 +418,13 @@ modules:
       - { path: src/spec-architecture.ts, kind: file }
   - id: delivery
     name: Build, packaging and verification
-    description: Builds the browser, IDE webview and host contract bundle, packages the extension and runs CI verification.
+    description: Builds and verifies the browser and IDE bundles, packages the extension, and publishes versioned VSIX releases on GitHub.
     origin: discovered
     evidence:
       - { path: package.json, startLine: 6, endLine: 15 }
       - { path: vite.ide.config.ts, startLine: 1, endLine: 3 }
       - { path: vite.host.config.ts, startLine: 1, endLine: 9 }
-      - { path: .github/workflows/ci.yml, startLine: 10, endLine: 29 }
+      - { path: .github/workflows/ci.yml, startLine: 10, endLine: 62 }
     specs: []
     implementation:
       - { path: package.json, kind: file }
