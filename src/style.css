@@ -66,8 +66,7 @@ button.primary {background:#29476a;border-color:#5284b9}
 .react-flow__node-architecture.selected{outline:2px solid #afd7ff;outline-offset:3px}
 .architecture-parent{background:#253e44;border-width:2px}
 
-.ide-view:not([hidden]){display:contents}
-.prompt-builder{flex:1;min-height:0;overflow:auto;padding:20px}
+.prompt-builder{flex:1;min-width:0;min-height:0;overflow:auto;padding:16px}
 .prompt-composer{width:min(100%,760px);margin:0 auto;display:grid;gap:14px}
 .prompt-composer h2{margin:0;font-size:20px}
 .prompt-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
@@ -91,3 +90,17 @@ button.primary {background:#29476a;border-color:#5284b9}
 
 .module-search-results{display:flex;flex-wrap:wrap;gap:8px;max-height:150px;overflow:auto;padding:8px 14px;border-bottom:1px solid #35445a}
 .module-search-results button{display:grid;gap:3px;text-align:left}
+
+.ide-workbench{display:flex;position:relative;flex:1;min-height:0;min-width:0;overflow:hidden}
+.ide-canvas{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:hidden}
+.prompt-sidebar{flex:0 0 clamp(300px,32vw,480px);min-height:0;min-width:0;background:#161d28;border-left:1px solid #35445a}
+.prompt-sidebar:not([hidden]){display:flex}
+.prompt-sidebar[hidden]{display:none}
+.prompt-rail{flex:0 0 42px;border-left:1px solid #35445a;background:#161d28;display:flex;justify-content:center;align-items:flex-start;padding:8px 4px;z-index:2}
+.prompt-bookmark{display:flex;flex-direction:column;align-items:center;gap:8px;padding:8px 5px}
+.prompt-bookmark[aria-expanded=true]{background:#29476a;border-color:#5284b9}
+.prompt-bookmark-icon{width:11px;height:15px;background:currentColor;clip-path:polygon(0 0,100% 0,100% 100%,50% 70%,0 100%)}
+.prompt-bookmark-label{writing-mode:vertical-rl;font-size:12px}
+@media(max-width:900px){
+  .prompt-sidebar{position:absolute;inset:0 42px 0 auto;width:min(400px,calc(100% - 42px));z-index:1;box-shadow:-8px 0 20px #080c1466}
+}

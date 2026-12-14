@@ -113,8 +113,14 @@ try{
  await page.getByLabel('API token').fill('fixture-token');
  await page.getByRole('button',{name:'Check Connection'}).click();
  await page.getByRole('status').filter({hasText:'Server reachable. Model fixture-model is available.'}).waitFor();
- await page.getByRole('button',{name:'Prompt Builder',exact:true}).click();
- await page.getByText('vLLM connection',{exact:true}).waitFor({state:'hidden'});
+ const composer=page.getByRole('region',{name:'Prompt Builder'});
+ const canvas=page.getByRole('region',{name:'Architecture workspace'});
+ await composer.waitFor();
+ await canvas.waitFor();
+ const canvasBounds=await canvas.boundingBox();
+ const composerBounds=await composer.boundingBox();
+ assert.ok(canvasBounds.x+canvasBounds.width<=composerBounds.x+1,'The composer sits beside the architecture canvas');
+ assert.equal(await page.getByRole('button',{name:'Hide Prompt Builder'}).getAttribute('aria-expanded'),'true');
  await page.getByLabel('OpenSpec change').selectOption('improve');
  await page.getByText('Architecture instruction template',{exact:true}).click();
  await page.getByLabel('Architecture rules').fill('Use custom architecture guidance.');
@@ -122,6 +128,16 @@ try{
  await page.getByRole('status').filter({hasText:'Architecture template saved.'}).waitFor();
  await page.getByLabel('Your request').fill('Cancel this plan.');
  await page.getByRole('button',{name:'Generate Plan'}).click();
+ await page.getByRole('status').filter({hasText:'Drafting proposal.md'}).waitFor();
+ await page.getByRole('button',{name:'Hide Prompt Builder'}).click();
+ await composer.waitFor({state:'hidden'});
+ assert.ok((await canvas.boundingBox()).width>canvasBounds.width,'Hiding the sidebar expands the canvas');
+ await canvas.getByRole('button',{name:'Back to architecture',exact:true}).waitFor();
+ await page.getByText('vLLM connection',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Show Prompt Builder'}).click();
+ await composer.waitFor();
+ assert.equal(await page.getByLabel('Your request').inputValue(),'Cancel this plan.');
+ assert.equal(await page.getByLabel('OpenSpec change').inputValue(),'improve');
  await page.getByRole('status').filter({hasText:'Drafting proposal.md'}).waitFor();
  await page.getByRole('button',{name:'Cancel Generation'}).click();
  await page.getByRole('alert').getByText('Plan generation canceled.').waitFor();
@@ -148,9 +164,8 @@ try{
  await page.getByRole('button',{name:'Archive Change'}).click();
  await page.getByRole('status').filter({hasText:'Archived add-next-feature.'}).waitFor();
 
- await page.getByRole('button',{name:'Back to workspace'}).click();
- await page.getByRole('button',{name:'Back to architecture',exact:true}).waitFor();
- console.log('PASS: front-page connection, plan saving, cancellation, file review, apply, and archive');
+ await canvas.getByRole('button',{name:'Back to architecture',exact:true}).waitFor();
+ console.log('PASS: side-by-side Prompt Builder, bookmark state, generation, apply, and archive');
  assert.deepEqual(errors,[]);
  console.log('PASS: IDE bundle, overlay toggle, stable position and source reveal');
 }finally{await browser.close();}
@@ -191,6 +206,7 @@ try {
   }});
  },{dogfood,proposed,evidence});
  await page.goto('http://preview.test/');
+ await page.getByRole('button',{name:'Hide Prompt Builder'}).click();
  const save=name=>page.screenshot({path:'artifacts/'+name+'.png'});
  const node=id=>page.locator('.react-flow__node[data-id="'+id+'"]');
  const inspector=page.locator('.nested-inspector');

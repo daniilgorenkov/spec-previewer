@@ -47,3 +47,7 @@ Apply checks OpenSpec's native apply state and launches the installed apply skil
 ## Find applied architecture modules
 
 The canvas keeps its hierarchy when OpenSpec moves a change to the archive. Module search includes nested records from the current composed graph and opens the selected match in its parent scope. This provides a direct route from an applied module name or stable ID to its block and bindings.
+
+## Prompt Builder sidebar
+
+The IDE webview hosts the composer alongside the architecture canvas in a right-hand sidebar. It opens by default and a persistent bookmark toggles its visibility. Both views stay mounted while the sidebar is hidden so the canvas selection and composer state survive toggling. The vLLM connection panel remains above the shared workspace.

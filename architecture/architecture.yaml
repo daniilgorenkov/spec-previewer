@@ -216,12 +216,15 @@ modules:
   - id: ide-webview
     name: IDE webview shell
     parentId: ide-host
-    description: Receives revisioned workspace snapshots and diagnostics, renders the workspace canvas or Prompt Builder, and routes requests to the host.
+    description: Receives revisioned workspace snapshots and diagnostics, renders the workspace canvas alongside a collapsible Prompt Builder sidebar, and routes requests to the host.
     origin: discovered
     evidence:
-      - { path: src/ide-webview.tsx, startLine: 14, endLine: 73 }
+      - { path: src/ide-webview.tsx, startLine: 14, endLine: 102 }
       - { path: tests/ide-browser.mjs, startLine: 77, endLine: 119 }
-    specs: []
+    specs:
+      - format: openspec
+        path: openspec/changes/architecture-aware-prompt-builder/specs/architecture-aware-prompt-builder/spec.md
+        anchor: requirement-keep-the-composer-beside-the-canvas
     implementation:
       - { path: src/ide-webview.tsx, kind: file }
       - { path: src/vllm-connection.tsx, kind: file }

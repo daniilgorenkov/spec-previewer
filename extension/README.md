@@ -22,7 +22,7 @@ Draft generation supports loopback and private IPv4 addresses. An optional beare
 
 ### Draft the complete change
 
-Open **Prompt Builder**, select a change, enter your request, and choose **Generate Plan**. The builder follows OpenSpec’s artifact dependencies to draft missing proposal, design, delta specs, and tasks files. With architecture guidance enabled it also adds `architecture.md`. Machine-readable declarations belong in the delta specs so they can be carried into the applied requirements.
+Use the **Prompt Builder** sidebar beside the architecture canvas. The bookmark on the right hides or reopens it without losing your request or drafts. Select a change, enter your request, and choose **Generate Plan**. The builder follows OpenSpec’s artifact dependencies to draft missing proposal, design, delta specs, and tasks files. With architecture guidance enabled it also adds `architecture.md`. Machine-readable declarations belong in the delta specs so they can be carried into the applied requirements.
 
 The composer shows which files are being drafted. Use **Cancel Generation** to stop the run. The whole plan has a two-minute deadline.
 

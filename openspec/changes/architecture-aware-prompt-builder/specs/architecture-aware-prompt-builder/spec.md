@@ -72,6 +72,15 @@ The builder SHALL submit the composed prompt to a local vLLM endpoint when the u
 - **WHEN** the configured endpoint cannot generate a completion
 - **THEN** the builder shows the error and keeps completed plan files available to review.
 
+### Requirement: Keep the composer beside the canvas
+
+The workspace SHALL open Prompt Builder in a right-hand sidebar alongside the architecture canvas by default. A bookmark control SHALL hide and reopen the sidebar while preserving the composer state.
+
+#### Scenario: Temporarily hide the composer
+
+- **WHEN** a user hides and reopens Prompt Builder with the bookmark
+- **THEN** the architecture canvas stays available and the composer retains its request and selected change.
+
 ### Requirement: Save and review generated plan artifacts
 
 The builder SHALL save each completed draft inside the active change and allow users to preview or open it in the editor. It SHALL preserve an existing file at the target path and leave Git staging and commit decisions to the user.

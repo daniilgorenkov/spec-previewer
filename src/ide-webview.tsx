@@ -18,8 +18,7 @@ const postPromptMessage = (message:unknown)=>vscode.postMessage(message);
 type Snapshot = {revision:number; files?:ProjectFiles; contract?:ArchitectureContract; documents?:Record<string,BoundDocument>; diagnostics?:string[]; manifestError?:string; architectureChanges?:string[]; previewChange?:string; previewApplied?:boolean};
 
 function App() {
-  const [showPrompt,setShowPrompt] = useState(false);
-  const [promptOpened,setPromptOpened] = useState(false);
+  const [showPrompt,setShowPrompt] = useState(true);
   const [connection,setConnection] = useState<ModelConnection>({baseUrl:'',model:'',token:''});
   const [connectionResult,setConnectionResult] = useState<{message:string;error?:boolean}>();
   const [checking,setChecking] = useState(false);
@@ -65,37 +64,43 @@ function App() {
   return <main className="app">
     <header>
       <div><h1>Spec Previewer</h1><p>Local workspace</p></div>
-      <div className="actions">
-        <button onClick={()=>{setShowPrompt(!showPrompt);setPromptOpened(true);}}>
-          {showPrompt?'Back to workspace':'Prompt Builder'}
-        </button>
-        {!showPrompt && <button onClick={()=>send('refresh')}>Refresh</button>}
-      </div>
+      <button onClick={()=>send('refresh')}>Refresh</button>
     </header>
-    {promptOpened && <div className="ide-view" hidden={!showPrompt}><PromptBuilder postMessage={postPromptMessage} connection={connection}/></div>}
-    <div className="ide-view" hidden={showPrompt}>
-      <VllmConnection connection={connection} checking={checking} result={connectionResult}
-        onChange={value=>{setConnection(value);setConnectionResult(undefined);}}
-        onCheck={()=>{
-          setChecking(true);
-          setConnectionResult(undefined);
-          postPromptMessage({type:'prompt',action:'checkConnection',requestId:--connectionRequest.current,connection});
-        }}/>
-      {!!snapshot?.architectureChanges?.length && <div className="architecture-toolbar">
-        <label>Architecture view <select value={snapshot.previewChange ?? ''}
-          onChange={event=>send('previewArchitecture',{change:event.target.value})}>
-          <option value="">Current architecture</option>
-          {snapshot.architectureChanges.map(change=><option key={change} value={change}>Preview {change}</option>)}
-        </select></label>
-        {snapshot.previewApplied && <span role="status">Proposed architecture · {snapshot.previewChange}</span>}
-      </div>}
-      {(error || diagnostic) && <div role="alert" className="warning">{error || diagnostic}</div>}
-      {(openSpecDiagnostic ? [...notes,openSpecDiagnostic] : notes).map(message=><div role="alert" className="warning" key={message}>{message}</div>)}
-      {diagnostic ? null : result?.model ? <ManifestView model={result.model} files={snapshot?.files??{}} onReveal={reveal}
-        onEvidence={(ref:Evidence)=>send('evidence',{ref,key:evidenceKey(ref)})} onRevealEvidence={source=>send('revealEvidence',{source})}
-        evidence={currentEvidence}/> : snapshot?.files && Object.keys(snapshot.files).length ?
-        <ArchitectureView files={snapshot.files} onReveal={source=>reveal({...source,path:'openspec/'+source.path})}/> :
-        <p className="warning">{snapshot?'No architecture manifest or supported OpenSpec files found.':'Reading workspace…'}</p>}
+    <VllmConnection connection={connection} checking={checking} result={connectionResult}
+      onChange={value=>{setConnection(value);setConnectionResult(undefined);}}
+      onCheck={()=>{
+        setChecking(true);
+        setConnectionResult(undefined);
+        postPromptMessage({type:'prompt',action:'checkConnection',requestId:--connectionRequest.current,connection});
+      }}/>
+    <div className="ide-workbench">
+      <section className="ide-canvas" aria-label="Architecture workspace">
+        {!!snapshot?.architectureChanges?.length && <div className="architecture-toolbar">
+          <label>Architecture view <select value={snapshot.previewChange ?? ''}
+            onChange={event=>send('previewArchitecture',{change:event.target.value})}>
+            <option value="">Current architecture</option>
+            {snapshot.architectureChanges.map(change=><option key={change} value={change}>Preview {change}</option>)}
+          </select></label>
+          {snapshot.previewApplied && <span role="status">Proposed architecture · {snapshot.previewChange}</span>}
+        </div>}
+        {(error || diagnostic) && <div role="alert" className="warning">{error || diagnostic}</div>}
+        {(openSpecDiagnostic ? [...notes,openSpecDiagnostic] : notes).map(message=><div role="alert" className="warning" key={message}>{message}</div>)}
+        {diagnostic ? null : result?.model ? <ManifestView model={result.model} files={snapshot?.files??{}} onReveal={reveal}
+          onEvidence={(ref:Evidence)=>send('evidence',{ref,key:evidenceKey(ref)})} onRevealEvidence={source=>send('revealEvidence',{source})}
+          evidence={currentEvidence}/> : snapshot?.files && Object.keys(snapshot.files).length ?
+          <ArchitectureView files={snapshot.files} onReveal={source=>reveal({...source,path:'openspec/'+source.path})}/> :
+          <p className="warning">{snapshot?'No architecture manifest or supported OpenSpec files found.':'Reading workspace…'}</p>}
+      </section>
+      <aside className="prompt-sidebar" id="prompt-sidebar" hidden={!showPrompt}>
+        <PromptBuilder postMessage={postPromptMessage} connection={connection}/>
+      </aside>
+      <div className="prompt-rail">
+        <button className="prompt-bookmark" type="button" aria-controls="prompt-sidebar" aria-expanded={showPrompt}
+          aria-label={showPrompt?'Hide Prompt Builder':'Show Prompt Builder'} onClick={()=>setShowPrompt(open=>!open)}>
+          <span className="prompt-bookmark-icon" aria-hidden="true"/>
+          <span className="prompt-bookmark-label">Prompt Builder</span>
+        </button>
+      </div>
     </div>
   </main>;
 }
