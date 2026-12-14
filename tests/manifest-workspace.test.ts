@@ -36,6 +36,14 @@ test('preserves independent roots, nested IDs and cyclic semantic edges with ori
   expect(graph.view('a').edges).toEqual([]);
 });
 
+test('projects explicit parent connections without turning containment into a relation',()=>{
+  const graph = adaptArchitecture({...contract,relations:[...contract.relations,
+    {id:'parent-child',source:'a',target:'child',type:'calls',origin:'declared',evidence:[]},
+  ]});
+  expect(graph.view('a').edges.map(edge=>[edge.source,edge.target,edge.kind])).toEqual([['a','child','calls']]);
+  expect(graph.view().edges.map(edge=>edge.originals[0].id)).not.toContain('parent-child');
+});
+
 test('resolves multiple documents and anchors independently, including unresolved bindings',()=>{
   const workspace = buildManifestWorkspace(contract,bound,{'specs/current/spec.md':current});
   const specs = workspace.specifications.get('child')!;

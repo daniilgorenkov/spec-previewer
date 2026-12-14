@@ -2,7 +2,7 @@ const vscode = require('vscode');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const {parseArchitecture} = require('./generated/architecture-contract.cjs');
+const architecture = require('./generated/architecture-contract.cjs');
 const {snapshotWorkspace} = require('./workspace-snapshot.cjs');
 const {relativePath,readWorkspaceFile,evidenceRange} = require('./workspace-files.cjs');
 
@@ -19,17 +19,18 @@ async function open(context) {
   const js = panel.webview.asWebviewUri(vscode.Uri.joinPath(assets,'app.js'));
   const css = panel.webview.asWebviewUri(vscode.Uri.joinPath(assets,'style.css'));
   let current, revision = 0, generation = 0, timer, disposed = false;
+  let previewChange;
   const subscriptions = [];
 
   async function refresh() {
     const request = ++generation;
     try {
-      const snapshot = await snapshotWorkspace(root,parseArchitecture);
+      const snapshot = await snapshotWorkspace(root,architecture,previewChange);
       if (disposed || request !== generation) return;
       current = snapshot;
       revision++;
-      const {contract,documents,files,manifestError,diagnostics} = snapshot;
-      await panel.webview.postMessage({type:'snapshot',contract,documents,files,manifestError,diagnostics,revision});
+      const {sources,evidence,...view} = snapshot;
+      await panel.webview.postMessage({type:'snapshot',...view,revision});
     } catch (error) {
       if (disposed || request !== generation) return;
       current = undefined;
@@ -51,6 +52,11 @@ async function open(context) {
   subscriptions.push(panel.webview.onDidReceiveMessage(async message => {
     if (!message || typeof message !== 'object') return;
     if (message.type === 'ready' || message.type === 'refresh') { await refresh(); return; }
+    if (message.type === 'previewArchitecture' && typeof message.change === 'string') {
+      previewChange = message.change || undefined;
+      await refresh();
+      return;
+    }
     if (!current || message.revision !== revision) return;
     const snapshot = current;
     const requestedRevision = revision;

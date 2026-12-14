@@ -8,3 +8,4 @@
 - Keep parsing, layout, and UI separate. Keep the browser harness and read-only IDE workspace local. Do not send user documents to external services.
 - Add parser tests for edge cases. Run `npm run validate:architecture`, affected tests, `npm test`, and `npm run build` before submitting changes.
 - Prefer small feature branches and pull requests.
+- In new OpenSpec capability specs, declare the modules the spec affects and any explicit relationships in a `yaml architecture` fence. Include architecture edits in the relevant change requirement and carry the declarations into the final spec when applying the change. See [the architecture workspace guide](docs/ARCHITECTURE_WORKSPACE.md#declare-architecture-in-an-openspec-requirement).

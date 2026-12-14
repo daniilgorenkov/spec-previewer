@@ -6,3 +6,8 @@ coverage/
 artifacts/
 extension/webview/
 extension/generated/
+
+!/openspec/
+!/openspec/changes/spec-driven-architecture/proposal.md
+!/openspec/changes/spec-driven-architecture/design.md
+!/openspec/changes/spec-driven-architecture/specs/architecture-declarations/spec.md

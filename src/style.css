@@ -62,3 +62,6 @@ button.primary {background:#29476a;border-color:#5284b9}
 .nested-inspector details{margin:8px 0;overflow-wrap:anywhere}
 .nested-inspector details summary{cursor:pointer}
 .nested-inspector article{margin:8px 0;overflow-wrap:anywhere}
+.react-flow__node-architecture{background:#202b3b;border:1px solid #506079;border-radius:8px;color:#e7edf5;font-weight:600;box-sizing:border-box}
+.react-flow__node-architecture.selected{outline:2px solid #afd7ff;outline-offset:3px}
+.architecture-parent{background:#253e44;border-width:2px}

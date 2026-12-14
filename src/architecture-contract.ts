@@ -115,11 +115,42 @@ export function validateArchitecture(value:unknown):ArchitectureContract{
   unique(relations,r=>JSON.stringify([r.source,r.target,r.type]),'relations');
   return {version:1,modules,relations};
 }
-export function parseArchitecture(text:string):ArchitectureContract{
-  if(text.length>2_000_000)fail('architecture','manifest exceeds size limit');
+function decodeArchitectureYaml(text:string):unknown {
+  if(text.length>2_000_000)fail('architecture','YAML exceeds size limit');
   const doc=parseDocument(text,{schema:'core',uniqueKeys:true,strict:true});
   if(doc.errors.length||doc.warnings.length)fail('YAML',[...doc.errors,...doc.warnings].map(e=>e.message).join('; '));
-  return validateArchitecture(doc.toJS({maxAliasCount:0}));
+  return doc.toJS({maxAliasCount:0});
+}
+export function parseArchitecture(text:string):ArchitectureContract{
+  return validateArchitecture(decodeArchitectureYaml(text));
+}
+
+export function parseArchitectureDeclaration(text:string, ref:Evidence, origin:'declared'|'proposed') {
+  const declaration=object(decodeArchitectureYaml(text),'declaration',
+    ['version','modules','relations','affects','removeModules','removeRelations']);
+  if(declaration.version!==1)fail('declaration.version','unsupported version');
+  const binding={format:'openspec',path:ref.path};
+  const modules=array(optionalList(declaration,'modules'),'modules',(value,at)=>{
+    const fields=object(value,at,['id','name','parentId','description','implementation']);
+    return moduleRecord({...fields,implementation:optionalList(fields,'implementation'),
+      origin,evidence:[ref],specs:[binding]},at);
+  });
+  const relations=array(optionalList(declaration,'relations'),'relations',(value,at)=>{
+    const fields=object(value,at,['id','source','target','type','description']);
+    return relationRecord({...fields,origin,evidence:[ref]},at);
+  });
+  const affects=array(optionalList(declaration,'affects'),'affects',id);
+  const removeModules=array(optionalList(declaration,'removeModules'),'removeModules',id);
+  const removeRelations=array(optionalList(declaration,'removeRelations'),'removeRelations',id);
+  unique(affects,value=>value,'affects');
+  if(![modules,relations,affects,removeModules,removeRelations].some(list=>list.length)) {
+    fail('declaration','expected at least one operation');
+  }
+  return {modules,relations,affects,removeModules,removeRelations};
+}
+
+function optionalList(fields:Obj,key:string):unknown {
+  return fields[key]===undefined ? [] : fields[key];
 }
 export function serializeArchitecture(value:ArchitectureContract):string{
   return stringify(validateArchitecture(value),{lineWidth:0});

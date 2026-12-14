@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
-import { parseArchitecture } from '../src/architecture-contract';
+import * as architecture from '../src/architecture-host';
 
 const require = createRequire(import.meta.url);
 const {readWorkspaceFile,evidenceRange} = require('../extension/workspace-files.cjs');
@@ -21,16 +21,45 @@ test('selects manifest-only, OpenSpec fallback and invalid manifest without fall
   const root = await workspace();
   await mkdir(join(root,'openspec/specs/example'),{recursive:true});
   await writeFile(join(root,'openspec/specs/example/spec.md'),'# Example');
-  expect((await snapshotWorkspace(root,parseArchitecture)).files['specs/example/spec.md']).toBe('# Example');
+  expect((await snapshotWorkspace(root,architecture)).files['specs/example/spec.md']).toBe('# Example');
   const manifestOnly = await workspace();
   await mkdir(join(manifestOnly,'architecture'));
   await writeFile(join(manifestOnly,'architecture/architecture.yaml'),valid);
-  const snapshot = await snapshotWorkspace(manifestOnly,parseArchitecture);
+  const snapshot = await snapshotWorkspace(manifestOnly,architecture);
   expect(snapshot.contract.version).toBe(1);
   expect(Object.keys(snapshot.files)).toEqual([]);
   await mkdir(join(root,'architecture'));
   await writeFile(join(root,'architecture/architecture.yaml'),'version: 99');
-  expect(await snapshotWorkspace(root,parseArchitecture)).toEqual({manifestError:expect.stringContaining('unsupported version')});
+  expect(await snapshotWorkspace(root,architecture)).toEqual({manifestError:expect.stringContaining('unsupported version')});
+});
+
+test('refreshes current and proposed graphs from saved specs without a manifest',async()=>{
+  const root = await workspace();
+  const currentPath = 'openspec/specs/example/spec.md';
+  const deltaPath = 'openspec/changes/rename/specs/example/spec.md';
+  await mkdir(join(root,'openspec/specs/example'),{recursive:true});
+  await mkdir(join(root,'openspec/changes/rename/specs/example'),{recursive:true});
+  const declaration = name => '~~~yaml architecture\nversion: 1\nmodules: [{id: a, name: '+name+'}]\n~~~';
+  await writeFile(join(root,currentPath),declaration('Original'));
+  await writeFile(join(root,deltaPath),declaration('Updated'));
+  const baseline = await snapshotWorkspace(root,architecture);
+  expect(baseline.architectureChanges).toEqual(['rename']);
+  expect(baseline.contract.modules[0]).toMatchObject({name:'Original',origin:'declared'});
+  expect(baseline.documents[currentPath].text).toBe(declaration('Original'));
+  expect(baseline.evidence.has(JSON.stringify([currentPath,1,4]))).toBe(true);
+  const preview = await snapshotWorkspace(root,architecture,'rename');
+  expect(preview.previewApplied).toBe(true);
+  expect(preview.contract.modules[0]).toMatchObject({name:'Updated',origin:'proposed'});
+  await writeFile(join(root,deltaPath),'~~~yaml architecture\nversion: 99\n~~~');
+  const rejected = await snapshotWorkspace(root,architecture,'rename');
+  expect(rejected.previewApplied).toBe(false);
+  expect(rejected.diagnostics).toEqual([expect.stringContaining(deltaPath+':1')]);
+  expect(rejected.contract).toEqual(baseline.contract);
+  await writeFile(join(root,currentPath),declaration('Updated'));
+  await rm(join(root,deltaPath));
+  const applied = await snapshotWorkspace(root,architecture,'rename');
+  expect(applied.architectureChanges).toEqual([]);
+  expect(applied.contract.modules[0]).toMatchObject({name:'Updated',origin:'declared'});
 });
 
 test('rejects traversal, directory symlinks, and oversize files',async()=>{

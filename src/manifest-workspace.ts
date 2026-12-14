@@ -29,7 +29,8 @@ export function buildManifestWorkspace(contract:ArchitectureContract, documents:
 
   function scope(focus?:string) {
     const view = architecture.view(focus);
-    const changeEdges = changes.flatMap(change=>{
+    const visibleChanges = focus ? changes.filter(change=>change.mappings.some(mapping=>view.owners.has(mapping.moduleId))) : changes;
+    const changeEdges = visibleChanges.flatMap(change=>{
       const targets = new Set(change.mappings.flatMap(mapping=>{
         const target = view.owners.get(mapping.moduleId);
         return target ? [target] : [];
@@ -38,10 +39,10 @@ export function buildManifestWorkspace(contract:ArchitectureContract, documents:
     });
     const layout = {
       nodes:[...view.visible.map(module=>({id:module.id,kind:module.origin==='proposed'?'pending' as const:'current' as const})),
-        ...changes.map(change=>({id:change.canvasId,kind:'change' as const}))],
+        ...visibleChanges.map(change=>({id:change.canvasId,kind:'change' as const}))],
       edges:[...view.edges.map(edge=>({...edge,proposed:edge.originals.every(relation=>relation.origin==='proposed')})),...changeEdges],
     };
-    return {...view,changeEdges,layout};
+    return {...view,changeEdges,layout,visibleChanges};
   }
   return {...architecture, specifications, coverage, unresolved, changes, scope, diagnostic};
 }

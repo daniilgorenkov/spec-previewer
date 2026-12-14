@@ -19,8 +19,8 @@ export function adaptArchitecture(contract: ArchitectureContract) {
   }
   function view(focus?: string) {
     const visible = children.get(focus) ?? [];
-    const scope = new Set(visible.map(module => module.id));
     const owners = new Map<string, string>();
+    if (focus && modules.has(focus)) owners.set(focus, focus);
     const pending = visible.map(module => ({id:module.id, owner:module.id}));
     for (const {id,owner} of pending) {
       owners.set(id,owner);
@@ -30,7 +30,7 @@ export function adaptArchitecture(contract: ArchitectureContract) {
     for (const relation of contract.relations) {
       const source = owners.get(relation.source);
       const target = owners.get(relation.target);
-      if (!source || !target || source === target || !scope.has(source) || !scope.has(target)) continue;
+      if (!source || !target || source === target) continue;
       const id = JSON.stringify([source,target,relation.type]);
       const edge = edges.get(id) ?? {id,source,target,kind:relation.type,originals:[]};
       edge.originals.push(relation);

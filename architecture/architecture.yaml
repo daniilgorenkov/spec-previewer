@@ -163,7 +163,7 @@ modules:
     evidence:
       - { path: src/nested-explorer.tsx, startLine: 8, endLine: 44 }
       - { path: src/main.tsx, startLine: 153, endLine: 158 }
-      - { path: src/manifest-view.tsx, startLine: 94, endLine: 97 }
+      - { path: src/manifest-view.tsx, startLine: 189, endLine: 191 }
       - { path: tests/browser.mjs, startLine: 83, endLine: 100 }
     specs:
       - format: markdown
@@ -219,7 +219,7 @@ modules:
     origin: discovered
     evidence:
       - { path: src/ide-webview.tsx, startLine: 13, endLine: 49 }
-      - { path: tests/ide-browser.mjs, startLine: 81, endLine: 99 }
+      - { path: tests/ide-browser.mjs, startLine: 113, endLine: 126 }
     specs: []
     implementation:
       - { path: src/ide-webview.tsx, kind: file }
@@ -230,10 +230,10 @@ modules:
     description: Displays architecture hierarchy, typed relationships, bound specifications and change overlays in the IDE. Preserves the OpenSpec-only canvas for fallback workspaces.
     origin: discovered
     evidence:
-      - { path: src/manifest-view.tsx, startLine: 38, endLine: 116 }
-      - { path: src/manifest-view.tsx, startLine: 122, endLine: 184 }
+      - { path: src/manifest-view.tsx, startLine: 39, endLine: 187 }
+      - { path: src/manifest-view.tsx, startLine: 194, endLine: 284 }
       - { path: src/architecture-view.tsx, startLine: 11, endLine: 45 }
-      - { path: tests/ide-browser.mjs, startLine: 78, endLine: 125 }
+      - { path: tests/ide-browser.mjs, startLine: 78, endLine: 159 }
     specs: []
     implementation:
       - { path: src/architecture-view.tsx, kind: file }
@@ -241,29 +241,44 @@ modules:
   - id: architecture-layout
     name: Hierarchical architecture layout
     parentId: architecture-canvas
-    description: Computes graph influence and connected components, packs cyclic groups across rows, and uses ELK for hierarchical positioning and stable overlay placement.
+    description: Computes graph influence and connected components, packs cyclic groups across rows, and uses ELK for hierarchical positioning and stable overlay placement. Routes relationship arrows around manifest cards.
     origin: discovered
     evidence:
-      - { path: src/architecture-layout.ts, startLine: 7, endLine: 76 }
+      - { path: src/architecture-layout.ts, startLine: 7, endLine: 117 }
+      - { path: src/architecture-routing.ts, startLine: 17, endLine: 69 }
+      - { path: tests/architecture-routing.test.ts, startLine: 4, endLine: 22 }
       - { path: src/use-architecture-layout.ts, startLine: 1, endLine: 15 }
       - { path: tests/architecture-layout.test.ts, startLine: 2, endLine: 2 }
     specs: []
     implementation:
       - { path: src/architecture-layout.ts, kind: file }
+      - { path: src/architecture-routing.ts, kind: file }
       - { path: src/use-architecture-layout.ts, kind: file }
   - id: architecture-contract
     name: Architecture manifest contract
-    description: Parses, validates and serializes Architecture Contract v1 YAML and counts specification bindings. The host validates manifests before serving snapshots.
+    description: Parses and validates versioned manifest and specification declaration YAML and counts specification bindings.
     origin: discovered
     evidence:
-      - { path: src/architecture-contract.ts, startLine: 95, endLine: 132 }
-      - { path: extension/workspace-snapshot.cjs, startLine: 16, endLine: 22 }
-      - { path: extension/extension.cjs, startLine: 23, endLine: 31 }
+      - { path: src/architecture-contract.ts, startLine: 95, endLine: 149 }
     specs:
       - format: markdown
         path: docs/ARCHITECTURE_CONTRACT.md
     implementation:
       - { path: src/architecture-contract.ts, kind: file }
+  - id: spec-architecture
+    name: Specification architecture composition
+    description: Reads architecture fences from supported OpenSpec files and composes applied or proposed graphs by stable ID.
+    origin: discovered
+    evidence:
+      - { path: src/spec-architecture.ts, startLine: 16, endLine: 41 }
+      - { path: src/spec-architecture.ts, startLine: 43, endLine: 92 }
+      - { path: tests/spec-architecture.test.ts, startLine: 25, endLine: 47 }
+    specs:
+      - format: openspec
+        path: openspec/changes/spec-driven-architecture/specs/architecture-declarations/spec.md
+        anchor: requirement-declare-architecture-in-specifications
+    implementation:
+      - { path: src/spec-architecture.ts, kind: file }
   - id: delivery
     name: Build, packaging and verification
     description: Builds the browser, IDE webview and host contract bundle, packages the extension and runs CI verification.
@@ -282,6 +297,7 @@ modules:
       - { path: .github/workflows/ci.yml, kind: file }
       - { path: tests, kind: directory }
       - { path: vite.host.config.ts, kind: file }
+      - { path: src/architecture-host.ts, kind: file }
   - id: workspace-files
     name: Workspace file access
     parentId: ide-host
@@ -297,11 +313,11 @@ modules:
   - id: workspace-snapshot
     name: Workspace snapshot loader
     parentId: ide-host
-    description: Selects the manifest source, loads bound documents and supported OpenSpec files, and records permitted evidence references.
+    description: Loads the base manifest and OpenSpec files, composes the current or proposed architecture, and records bound documents and permitted evidence references.
     origin: discovered
     evidence:
       - { path: extension/workspace-snapshot.cjs, startLine: 7, endLine: 40 }
-      - { path: extension/workspace-snapshot.cjs, startLine: 42, endLine: 66 }
+      - { path: extension/workspace-snapshot.cjs, startLine: 42, endLine: 82 }
       - { path: tests/workspace-files.test.mjs, startLine: 20, endLine: 34 }
     specs: []
     implementation:
@@ -312,7 +328,7 @@ modules:
     origin: discovered
     evidence:
       - { path: src/architecture-adapter.ts, startLine: 3, endLine: 41 }
-      - { path: tests/manifest-workspace.test.ts, startLine: 29, endLine: 37 }
+      - { path: tests/manifest-workspace.test.ts, startLine: 29, endLine: 45 }
     specs: []
     implementation:
       - { path: src/architecture-adapter.ts, kind: file }
@@ -322,7 +338,7 @@ modules:
     description: Composes the manifest graph, binding results, coverage, OpenSpec changes, and scoped layout input.
     origin: discovered
     evidence:
-      - { path: src/manifest-workspace.ts, startLine: 13, endLine: 46 }
+      - { path: src/manifest-workspace.ts, startLine: 13, endLine: 48 }
     specs: []
     implementation:
       - { path: src/manifest-workspace.ts, kind: file }
@@ -333,7 +349,7 @@ modules:
     origin: discovered
     evidence:
       - { path: src/specification-resolver.ts, startLine: 5, endLine: 21 }
-      - { path: tests/manifest-workspace.test.ts, startLine: 39, endLine: 47 }
+      - { path: tests/manifest-workspace.test.ts, startLine: 47, endLine: 55 }
     specs: []
     implementation:
       - { path: src/specification-resolver.ts, kind: file }
@@ -344,7 +360,7 @@ modules:
     origin: discovered
     evidence:
       - { path: src/manifest-changes.ts, startLine: 5, endLine: 28 }
-      - { path: tests/manifest-workspace.test.ts, startLine: 49, endLine: 62 }
+      - { path: tests/manifest-workspace.test.ts, startLine: 57, endLine: 70 }
     specs: []
     implementation:
       - { path: src/manifest-changes.ts, kind: file }
@@ -547,7 +563,7 @@ relations:
     origin: discovered
     evidence:
       - { path: src/architecture-view.tsx, startLine: 34, endLine: 35 }
-      - { path: src/manifest-view.tsx, startLine: 94, endLine: 97 }
+      - { path: src/manifest-view.tsx, startLine: 189, endLine: 191 }
   - id: nested-explorer-to-openspec-project
     source: nested-explorer
     target: openspec-project
@@ -613,11 +629,12 @@ relations:
     source: architecture-canvas
     target: architecture-layout
     type: calls
-    description: Compute hierarchical positions and reachability for the canvas.
+    description: Compute hierarchical positions, reachability, and card-avoiding relationship routes for the canvas.
     origin: discovered
     evidence:
       - { path: src/architecture-view.tsx, startLine: 19, endLine: 23 }
-      - { path: src/manifest-view.tsx, startLine: 49, endLine: 51 }
+      - { path: src/manifest-view.tsx, startLine: 53, endLine: 73 }
+      - { path: src/manifest-view.tsx, startLine: 94, endLine: 101 }
       - { path: src/use-architecture-layout.ts, startLine: 4, endLine: 13 }
   - id: ide-host-to-workspace-snapshot
     source: ide-host
@@ -668,7 +685,7 @@ relations:
     description: Project the selected scope for canvas and inspector rendering.
     origin: discovered
     evidence:
-      - { path: src/manifest-view.tsx, startLine: 38, endLine: 52 }
+      - { path: src/manifest-view.tsx, startLine: 83, endLine: 102 }
   - id: manifest-workspace-to-architecture-adapter
     source: manifest-workspace
     target: architecture-adapter
@@ -730,11 +747,11 @@ relations:
     source: architecture-validation
     target: architecture-contract
     type: calls
-    description: Validate manifest YAML and calculate specification binding counts.
+    description: Calculate specification binding counts for the composed architecture.
     origin: discovered
     evidence:
       - { path: scripts/validate-architecture.mjs, startLine: 6, endLine: 15 }
-      - { path: scripts/validate-architecture.mjs, startLine: 53, endLine: 56 }
+      - { path: scripts/validate-architecture.mjs, startLine: 50, endLine: 58 }
   - id: architecture-validation-to-workspace-files
     source: architecture-validation
     target: workspace-files
@@ -770,3 +787,27 @@ relations:
     evidence:
       - { path: .github/workflows/ci.yml, startLine: 16, endLine: 22 }
       - { path: package.json, startLine: 14, endLine: 15 }
+  - id: workspace-snapshot-to-spec-architecture
+    source: workspace-snapshot
+    target: spec-architecture
+    type: calls
+    description: Read spec declarations and compose the current or selected proposed graph.
+    origin: discovered
+    evidence:
+      - { path: extension/workspace-snapshot.cjs, startLine: 53, endLine: 69 }
+  - id: spec-architecture-to-architecture-contract
+    source: spec-architecture
+    target: architecture-contract
+    type: calls
+    description: Read the versioned declaration and validate the composed graph.
+    origin: discovered
+    evidence:
+      - { path: src/spec-architecture.ts, startLine: 66, endLine: 92 }
+  - id: architecture-validation-to-workspace-snapshot
+    source: architecture-validation
+    target: workspace-snapshot
+    type: calls
+    description: Load the same applied graph used by the IDE.
+    origin: discovered
+    evidence:
+      - { path: scripts/validate-architecture.mjs, startLine: 9, endLine: 19 }

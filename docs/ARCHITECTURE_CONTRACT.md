@@ -1,6 +1,6 @@
 # Architecture Contract v1
 
-The manifest at `architecture/architecture.yaml` describes logical components independently of source code and specification formats. It is optional. Workspaces without a manifest keep the existing OpenSpec projection.
+The manifest at `architecture/architecture.yaml` describes logical components independently of source code and specification formats. It is optional. Applied OpenSpec declarations can supply the architecture when the manifest is absent.
 
 ## Model
 
@@ -22,8 +22,8 @@ Specification coverage counts non-proposed modules with at least one binding, no
 
 ## Lifecycle
 
-Discovery produces a candidate manifest, not an automatically accepted architecture. Review and explicit save precede approval. The manifest is the source of truth for declared architecture; Markdown is a future derived human-readable view, never a second editable source of truth. The workspace resolves bound specifications locally. Semantic drift detection is future work.
+Discovery produces a candidate manifest, not an automatically accepted architecture. Review and explicit save precede approval. The manifest supplies base records. Explicit applied OpenSpec declarations can add, replace, or remove records by stable ID. A selected active change can be projected over that graph for review. See [Declare architecture in an OpenSpec requirement](ARCHITECTURE_WORKSPACE.md#declare-architecture-in-an-openspec-requirement). The workspace resolves bound specifications locally. Semantic drift detection is future work.
 
 ## Workspace integration
 
-When the manifest is present, the IDE displays its modules and explicit relationships. Invalid manifests show diagnostics. An absent manifest keeps the OpenSpec-derived workspace. Bound documents can be inspected independently of architecture. The host resolves local file paths, and `npm run validate:architecture` checks repository references.
+The IDE displays the composed modules and explicit relationships. Invalid input shows diagnostics. Workspaces without a manifest or applied declarations use the OpenSpec-derived workspace. Bound documents can be inspected independently of architecture. The host resolves local file paths, and `npm run validate:architecture` checks repository references.

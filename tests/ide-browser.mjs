@@ -46,9 +46,15 @@ try{
 }finally{await browser.close();}
 
 const {snapshotWorkspace}=await import('../extension/workspace-snapshot.cjs');
-const {parseArchitecture}=await import('../extension/generated/architecture-contract.cjs');
-const snapshot=await snapshotWorkspace(process.cwd(),parseArchitecture);
-const dogfood={contract:snapshot.contract,files:snapshot.files,documents:snapshot.documents,revision:2};
+const {default:architecture}=await import('../extension/generated/architecture-contract.cjs');
+const snapshot=await snapshotWorkspace(process.cwd(),architecture);
+const changeId='spec-driven-architecture';
+const proposal=await snapshotWorkspace(process.cwd(),architecture,changeId);
+const view=({contract,files,documents,architectureChanges,previewChange,previewApplied},revision)=>
+ ({contract,files,documents,architectureChanges,previewChange,previewApplied,revision});
+const dogfood=view(snapshot,2);
+const proposed=view(proposal,6);
+assert.ok(proposed.previewApplied,'Dogfooding proposal is available');
 assert.ok(dogfood.contract,'Dogfooding contract is available');
 const manifestBrowser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE});
 try {
@@ -61,25 +67,65 @@ try {
   return route.fulfill({contentType:'text/html',body:'<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'nonce-test\'; style-src \'self\' \'unsafe-inline\';"><link rel="stylesheet" href="/style.css"><div id="root"></div><script type="module" nonce="test" src="/app.js"></script>'});
  });
  const evidence=await readFile('src/parser.ts','utf8');
- await page.addInitScript(({dogfood,evidence})=>{
+ await page.addInitScript(({dogfood,proposed,evidence})=>{
   window.sent=[];
   window.snapshot=dogfood;
   window.deliver=()=>window.postMessage({type:'snapshot',...window.snapshot},'*');
   window.acquireVsCodeApi=()=>({postMessage:m=>{
    window.sent.push(m);
    if(m.type==='ready'||m.type==='refresh') window.deliver();
+   if(m.type==='previewArchitecture') {
+    window.snapshot=m.change?proposed:dogfood;
+    window.deliver();
+   }
    if(m.type==='evidence') window.postMessage({type:'evidence',key:m.key,revision:m.revision,text:evidence.slice(0,1600)},'*');
   }});
- },{dogfood,evidence});
+ },{dogfood,proposed,evidence});
  await page.goto('http://preview.test/');
  const save=name=>page.screenshot({path:'artifacts/'+name+'.png'});
  const node=id=>page.locator('.react-flow__node[data-id="'+id+'"]');
  const inspector=page.locator('.nested-inspector');
  await node('markdown-parser').waitFor();
+ const architectureView=page.getByLabel('Architecture view');
+ await architectureView.selectOption(changeId);
+ await page.getByRole('status').getByText('Proposed architecture · '+changeId).waitFor();
+ await architectureView.selectOption('');
+ await page.getByRole('status').getByText('Proposed architecture · '+changeId).waitFor({state:'detached'});
+
  await page.getByText('0 unresolved bindings').waitFor();
+ const canvasEdges=page.locator('.react-flow__edge');
+ assert.equal(await canvasEdges.count(),0);
+ await page.getByLabel('Show all relationships').check();
+ await canvasEdges.first().waitFor();
+ const totalEdges=await canvasEdges.count();
+ await page.getByLabel('Show all relationships').uncheck();
+ await page.waitForFunction(()=>document.querySelectorAll('.react-flow__edge').length===0);
  await save('13-manifest-overview');
  await node('markdown-parser').click();
  await inspector.getByRole('heading',{name:'Markdown parser',exact:true}).waitFor();
+ await canvasEdges.first().waitFor();
+ assert.ok(await canvasEdges.count()<totalEdges);
+ assert.ok(await canvasEdges.evaluateAll(edges=>edges.every(edge=>edge.getAttribute('aria-label')?.includes('Markdown parser'))));
+ await page.waitForFunction(()=>document.querySelectorAll('.react-flow__edge-path').length===document.querySelectorAll('.react-flow__edge').length);
+ assert.equal(await page.locator('.react-flow__edge-text').count(),0);
+ const incomingPath=canvasEdges.filter({has:page.locator('title').filter({hasText:'OpenSpec project model to Markdown parser'})}).locator('.react-flow__edge-path');
+ assert.equal(await incomingPath.evaluate(path=>path.style.stroke),'rgb(246, 179, 107)');
+
+ assert.ok(await page.evaluate(()=>{
+  const cards=[...document.querySelectorAll('.react-flow__node-architecture')].map(card=>card.getBoundingClientRect());
+  return [...document.querySelectorAll('.react-flow__edge-path')].every(path=>{
+   const matrix=path.getScreenCTM();
+   const values=[...path.getAttribute('d').matchAll(/[ML] (-?[\d.]+) (-?[\d.]+)/g)];
+   if(!matrix||values.length<2)return false;
+   const points=values.map(([,x,y])=>new DOMPoint(Number(x),Number(y)).matrixTransform(matrix));
+   return points.slice(1).every((point,i)=>{
+    const previous=points[i];
+    return cards.every(card=>!(Math.min(previous.x,point.x)<card.right-3&&Math.max(previous.x,point.x)>card.left+3&&
+     Math.min(previous.y,point.y)<card.bottom-3&&Math.max(previous.y,point.y)>card.top+3));
+   });
+  });
+ }));
+
  await save('14-manifest-module');
  const binding=inspector.locator('summary').filter({hasText:'requirement-build-a-graph'});
  await binding.click();
@@ -103,10 +149,31 @@ try {
  await page.getByLabel('Show changes').check();
  await node('change:visual-editor').click();
  await inspector.getByRole('heading',{name:'visual-editor',exact:true}).waitFor();
+ const outgoingPath=canvasEdges.filter({has:page.locator('title').filter({hasText:'change:visual-editor to'})}).locator('.react-flow__edge-path').first();
+ await outgoingPath.waitFor();
+ assert.equal(await outgoingPath.evaluate(path=>path.style.stroke),'rgb(111, 221, 209)');
+
  await inspector.getByRole('button',{name:/ADDED: Requirement:/}).first().waitFor();
  await save('17-manifest-changes');
  await node('change:architecture-workspace').click();
  await inspector.getByText('Unmapped · No supported capability delta found.').waitFor();
+ await node('ide-host').click();
+ await inspector.getByRole('button',{name:'Open subsystem',exact:true}).click();
+ await node('ide-host').getByText('Parent subsystem').waitFor();
+ const centers=await Promise.all(['ide-host','workspace-files','workspace-snapshot','ide-webview'].map(async id=>{
+  const bounds=await node(id).boundingBox();
+  assert.ok(bounds);
+  return bounds.x+bounds.width/2;
+ }));
+ assert.ok(centers.slice(1).some(x=>x<centers[0])&&centers.slice(1).some(x=>x>centers[0]));
+ const twoWay = canvasEdges.filter({has:page.locator('path[marker-start][marker-end]')});
+ await twoWay.waitFor();
+ assert.equal(await twoWay.count(),1);
+ const reciprocal = twoWay.locator('path[marker-start][marker-end]');
+ assert.notEqual(await reciprocal.getAttribute('marker-start'),await reciprocal.getAttribute('marker-end'));
+
+ await save('20-subsystem-overview');
+
  await page.evaluate(()=>{window.snapshot={revision:4,files:{},contract:{version:1,relations:[],modules:[
   {id:'root',name:'Architecture only',origin:'declared',specs:[],implementation:[],evidence:[]},
   {id:'subsystem',name:'Nested component',parentId:'root',origin:'declared',specs:[],implementation:[],evidence:[]},
@@ -116,6 +183,8 @@ try {
  await node('root').click();
  await inspector.getByRole('button',{name:'Open subsystem',exact:true}).click();
  await node('subsystem').waitFor();
+ await node('root').getByText('Parent subsystem').waitFor();
+ assert.equal(await canvasEdges.count(),0);
  await page.getByRole('button',{name:'Hide inspector'}).click();
  await inspector.waitFor({state:'detached'});
  await page.evaluate(()=>{window.snapshot={revision:5,manifestError:'architecture/architecture.yaml — architecture.version: unsupported version'};window.deliver();});

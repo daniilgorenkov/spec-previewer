@@ -1,18 +1,21 @@
 import { realpath } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { ARCHITECTURE_PATH, parseArchitecture, specificationCoverage } from '../src/architecture-contract.ts';
+import { parseArchitecture, specificationCoverage } from '../src/architecture-contract.ts';
 import { parseSpec } from '../src/parser.ts';
 import workspace from '../extension/workspace-files.cjs';
+import snapshotLoader from '../extension/workspace-snapshot.cjs';
+import { readSpecArchitecture, composeSpecArchitecture } from '../src/spec-architecture.ts';
 
 export async function checkArchitecture(folder) {
   const root = await realpath(folder);
   const errors = [];
-  let contract;
-  try {
-    const {text} = await workspace.readWorkspaceFile(root,ARCHITECTURE_PATH);
-    contract = parseArchitecture(text);
-  } catch (error) {
-    return {structural:[ARCHITECTURE_PATH + ' — ' + error.message],errors,unresolved:[]};
+  const {contract,manifestError,diagnostics=[]} = await snapshotLoader.snapshotWorkspace(root,
+    {parseArchitecture,readSpecArchitecture,composeSpecArchitecture});
+  const structural = [...diagnostics];
+  if (manifestError) structural.push(manifestError);
+  if (!contract) {
+    if (!structural.length) structural.push('No architecture manifest or applied declarations found.');
+    return {structural,errors,unresolved:[]};
   }
   const texts = new Map();
   function read(path) {
@@ -52,7 +55,7 @@ export async function checkArchitecture(folder) {
       });
     }
   }
-  return {structural:[],errors,unresolved,coverage:specificationCoverage(contract)};
+  return {structural,errors,unresolved,coverage:specificationCoverage(contract)};
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

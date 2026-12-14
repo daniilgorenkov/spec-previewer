@@ -10,8 +10,42 @@ Evidence records support the reported relationship at the cited code locations. 
 
 Open the repository folder in a trusted VS Code or VSCodium workspace and run **Spec Previewer: Open Workspace**. Select a module to inspect its bindings and choose **Open subsystem** to enter it. Select a typed edge to inspect the original endpoints and provenance. Use **Read evidence** to load an excerpt on demand, or **Open evidence in editor** to reveal the cited range.
 
-A valid manifest works without an OpenSpec folder. Without a manifest, the older OpenSpec canvas remains available. A malformed manifest displays the validation error. Use the root coverage view to find missing or unresolved bindings. Supported Markdown anchors are heading slugs without a leading hash. OpenSpec drill-down uses supported files within the workspace's top-level `openspec/` folder.
+A valid manifest works without an OpenSpec folder. Without a manifest or applied declarations, the older OpenSpec canvas remains available. A malformed manifest displays the validation error. Use the root coverage view to find missing or unresolved bindings. Supported Markdown anchors are heading slugs without a leading hash. OpenSpec drill-down uses supported files within the workspace's top-level `openspec/` folder.
 
 The change overlay maps active OpenSpec deltas to modules that bind the corresponding current specification path. Multiple bindings and changes can share a module. Unmapped changes appear with a reason. The overlay displays specification operations and leaves the manifest untouched.
 
 Run `npm run validate:architecture` from the checkout. Structural failures and invalid references fail CI. Unbound modules are informational. The workspace host enforces trusted, bounded file access and blocks symlinks in repository-relative paths. Diagnostic excerpts and source navigation stay local.
+
+In the manifest canvas, select a module or change to trace its incoming and outgoing arrows. **Show all relationships** reveals the full set. Relationships between the same two modules share a line, with arrowheads showing the directions, and the inspector lists the original relations. When you open a subsystem, its parent stays in the center with immediate children alongside it.
+
+Arrows route around cards. Hover an arrow for its summary or select it to read the relationship types and original endpoints in the inspector.
+
+Relative to the selected card, incoming arrows are amber and outgoing arrows are teal. Two-way connections use both colors at their arrowheads. Dashed lines identify proposed relationships and specification changes.
+
+## Declare architecture in an OpenSpec requirement
+
+When a change introduces, links, or affects a component, put a top-level fenced block with the info string `yaml architecture` in the relevant requirement under `openspec/changes/<change>/specs/<capability>/spec.md`. Keep that block with the requirement when applying it to `openspec/specs/<capability>/spec.md`. For a modified requirement, carry forward its existing declarations that still apply.
+
+```yaml architecture
+version: 1
+affects: [storage]
+modules:
+  - id: search
+    name: Search
+    implementation:
+      - {path: src/search.ts, kind: file}
+relations:
+  - id: search-reads-storage
+    source: search
+    target: storage
+    type: reads_from
+```
+
+- `affects` binds this spec to existing modules. In the example, `storage` already exists. Use a typed relation to draw an arrow between modules.
+- `modules` and `relations` replace records with the same stable ID or create them. Module records accept `id`, `name`, optional `parentId`, `description`, and `implementation`. Relation records accept `id`, `source`, `target`, `type`, and optional `description`. The workspace supplies the declaring spec binding, evidence, and origin. A replacement has the bindings and metadata declared by the new record.
+- Use `removeModules` and `removeRelations` with lists of stable IDs to hide records inherited from the manifest. Remove or redirect a deleted module’s relationships and children in the same projection. To delete a spec-owned record, remove its original declaration when applying the change. Keep a removal entry if the manifest still supplies that ID.
+- Each module or relation may have one add, replace, or remove operation across the applied specs. Multiple specs can bind the same module through `affects`. References resolve against the entire composed graph, so declaration order is irrelevant.
+
+In VS Code, choose **Architecture view** to preview a change that contains a declaration. The preview shows additions, replacements, and removals together. Save a spec file to refresh the canvas. Switch to **Current architecture** to see the applied graph. Applying the OpenSpec change takes place in the normal OpenSpec workflow, including moving the declaration into the final requirement. Workspaces with applied declarations can render a canvas without a manifest file.
+
+`npm run validate:architecture` checks the applied graph and its file references. Invalid applied declarations report their source locations. An invalid preview shows its diagnostic alongside the current graph.

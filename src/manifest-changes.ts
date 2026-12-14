@@ -6,7 +6,7 @@ export function mapManifestChanges(graph: SpecGraph, modules: Iterable<Architect
   const targets = new Map<string, Set<string>>();
   for (const module of modules) {
     for (const binding of module.specs) {
-      if (binding.format !== 'openspec' || !/^openspec\/specs\/.+\/spec\.md$/.test(binding.path)) continue;
+      if (binding.format !== 'openspec' || !/^openspec\/(?:changes\/(?!archive\/)[^/]+\/)?specs\/.+\/spec\.md$/.test(binding.path)) continue;
       const ids = targets.get(binding.path) ?? new Set<string>();
       ids.add(module.id);
       targets.set(binding.path,ids);
@@ -19,8 +19,8 @@ export function mapManifestChanges(graph: SpecGraph, modules: Iterable<Architect
     const unmapped = [];
     for (const impact of impacts) {
       const currentPath = 'openspec/' + impact.source.path.replace(/^changes\/[^/]+\//,'');
-      const ids = targets.get(currentPath);
-      if (ids) for (const moduleId of ids) mappings.push({moduleId,impact});
+      const ids = new Set([...(targets.get(currentPath) ?? []),...(targets.get('openspec/' + impact.source.path) ?? [])]);
+      if (ids.size) for (const moduleId of ids) mappings.push({moduleId,impact});
       else unmapped.push('No module binds ' + currentPath);
     }
     if (!impacts.length) unmapped.push('No supported capability delta found.');

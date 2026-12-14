@@ -12,7 +12,7 @@ import './style.css';
 
 declare function acquireVsCodeApi(): {postMessage(message:unknown):void};
 const vscode = acquireVsCodeApi();
-type Snapshot = {revision:number; files?:ProjectFiles; contract?:ArchitectureContract; documents?:Record<string,BoundDocument>; diagnostics?:string[]; manifestError?:string};
+type Snapshot = {revision:number; files?:ProjectFiles; contract?:ArchitectureContract; documents?:Record<string,BoundDocument>; diagnostics?:string[]; manifestError?:string; architectureChanges?:string[]; previewChange?:string; previewApplied?:boolean};
 
 function App() {
   const [snapshot,setSnapshot] = useState<Snapshot>();
@@ -42,6 +42,14 @@ function App() {
   const currentEvidence = Object.fromEntries(Object.entries(evidence).filter(([,entry])=>entry.revision===snapshot?.revision));
   return <main className="app">
     <header><div><h1>Spec Previewer</h1><p>Local workspace · Read-only</p></div><button onClick={()=>send('refresh')}>Refresh</button></header>
+    {!!snapshot?.architectureChanges?.length && <div className="architecture-toolbar">
+      <label>Architecture view <select value={snapshot.previewChange ?? ''}
+        onChange={event=>send('previewArchitecture',{change:event.target.value})}>
+        <option value="">Current architecture</option>
+        {snapshot.architectureChanges.map(change=><option key={change} value={change}>Preview {change}</option>)}
+      </select></label>
+      {snapshot.previewApplied && <span role="status">Proposed architecture · {snapshot.previewChange}</span>}
+    </div>}
     {(error || diagnostic) && <div role="alert" className="warning">{error || diagnostic}</div>}
     {(openSpecDiagnostic ? [...notes,openSpecDiagnostic] : notes).map(message=><div role="alert" className="warning" key={message}>{message}</div>)}
     {diagnostic ? null : result?.model ? <ManifestView model={result.model} files={snapshot?.files??{}} onReveal={reveal}
