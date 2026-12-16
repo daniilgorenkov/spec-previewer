@@ -21,9 +21,14 @@ try {
   await mkdir('artifacts', { recursive: true });
   await page.goto(url);
   await page.locator('input[webkitdirectory]').setInputFiles(resolve('openspec'));
+  const select = page.getByRole('combobox', { name: 'Graph view' });
+  await select.selectOption('capability:markdown-preview');
+  await page.locator('.react-flow__node').filter({hasText:'Requirement: Build a graph'}).click();
+  await page.getByRole('heading', {name:'Requirement: Build a graph', exact:true}).waitFor();
+  await page.reload();
+  await page.locator('input[webkitdirectory]').setInputFiles(resolve('tests/fixtures/browser-openspec'));
   await page.getByText('1 capabilities · 5 active changes', { exact: true }).waitFor();
   const graphNodes = page.locator('.react-flow__node');
-  const select = page.getByRole('combobox', { name: 'Graph view' });
   async function waitForGraph(count) {
     await page.waitForFunction(n => document.querySelectorAll('.react-flow__node').length === n, count);
     await page.waitForTimeout(500);
@@ -99,7 +104,7 @@ try {
   await page.getByRole('navigation',{name:'Specification breadcrumbs'}).getByRole('button',{name:'Requirement: Create account',exact:true}).click();
   await inspector.getByRole('heading',{name:'Requirement: Create account',exact:true}).waitFor();
   assert.deepEqual(errors, [], 'No uncaught browser errors');
-  console.log('PASS: imported the repository openspec directory; overview, capability, change, and delta navigation verified.');
+  console.log('PASS: repository import and navigation; fixture graph counts, navigation, and editing verified.');
 } finally {
   await browser?.close();
   server.kill();
