@@ -2,12 +2,14 @@ import React, { useCallback,useEffect,useRef,useState } from 'react';
 import { MAX_PROMPT_INPUT } from './prompt-composer';
 import type { ModelConnection } from './vllm-connection';
 
-type Action = 'loadTemplate'|'saveTemplate'|'resetTemplate'|'listChanges'|'createChange'|'copyDraft'|'generatePlan'|'listPlanFiles'|'applyChange'|'archiveChange';
+export type WorkflowProvider = 'codex'|'claude'|'opencode'|'api';
+type Action = 'loadTemplate'|'saveTemplate'|'resetTemplate'|'listChanges'|'createChange'|'copyDraft'|'generatePlan'|'listPlanFiles'|'applyChange'|'archiveChange'|'draftWithAgent';
 type PlanProgress = {phase:'status'|'drafting';files:string[];completed:number};
 
-export function PromptBuilder({postMessage,connection}:{
+export function PromptBuilder({postMessage,connection,provider}:{
   postMessage:(message:unknown)=>void;
   connection:ModelConnection;
+  provider:WorkflowProvider;
 }) {
   const [changes,setChanges] = useState<string[]>([]);
   const [change,setChange] = useState('');
@@ -83,6 +85,7 @@ export function PromptBuilder({postMessage,connection}:{
           if (reply.action==='generatePlan') setStatus(reply.value.length ? 'Plan files ready for review.' : 'No plan files were generated.');
           break;
         case 'applyChange':
+        case 'draftWithAgent':
           setStatus(reply.value.message);
           break;
         case 'archiveChange':
@@ -111,6 +114,7 @@ export function PromptBuilder({postMessage,connection}:{
   }
 
   const generating = pending==='generatePlan';
+  const usesApi = provider==='api';
   const selected = plan.find(draft=>draft.path===planPath);
   const progressText = progress?.files.length
     ? 'Drafting '+progress.files.join(', ')+' · '+progress.completed+' completed'
@@ -123,7 +127,8 @@ export function PromptBuilder({postMessage,connection}:{
         clearPlan();
         send('createChange',{change:newChange.trim(),request});
       }
-      else send('generatePlan',{change,request,connection,includeArchitecture,template});
+      else if (usesApi) send('generatePlan',{change,request,connection,includeArchitecture,template});
+      else send('draftWithAgent',{change,provider,request,includeArchitecture,template});
     }}>
       <h2>Prompt Builder</h2>
       <div className="prompt-controls">
@@ -176,15 +181,16 @@ export function PromptBuilder({postMessage,connection}:{
       </details>
       <div className="actions">
         <button className="primary" type="submit"
-          disabled={!!pending || !request.trim() || (creating ? !newChange.trim() : !change)}>
-          {creating?'Create Change':'Generate Plan'}
+          disabled={!!pending || ((creating || usesApi) && !request.trim()) || (creating ? !newChange.trim() : !change)}>
+          {creating?'Create Change':usesApi?'Generate Plan':'Draft Plan'}
         </button>
         {generating && <button type="button" disabled={canceling} onClick={()=>{
           setCanceling(true);
           postMessage({type:'cancelPlan',requestId:requestId.current});
         }}>Cancel Generation</button>}
         {!creating && change && <>
-          <button type="button" disabled={!!pending} onClick={()=>send('applyChange',{change,connection,template})}>Apply Change</button>
+          <button type="button" disabled={!!pending} onClick={()=>send('applyChange',{change,provider,template,...(usesApi?{connection}:{})})}>Apply Change</button>
+          <button type="button" disabled={!!pending} onClick={()=>send('listPlanFiles',{change})}>Refresh Plan Files</button>
           <button type="button" disabled={!!pending} onClick={()=>send('archiveChange',{change})}>Archive Change</button>
         </>}
       </div>
@@ -203,7 +209,6 @@ export function PromptBuilder({postMessage,connection}:{
             Open File in Editor
           </button>
           <button type="button" disabled={!!pending || !selected} onClick={()=>send('copyDraft',{change,path:planPath})}>Copy Draft</button>
-          <button type="button" disabled={!!pending} onClick={()=>send('listPlanFiles',{change})}>Refresh Files</button>
         </div>
       </section>}
     </form>

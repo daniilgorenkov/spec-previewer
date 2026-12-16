@@ -7,6 +7,7 @@ import { parseArchitectureDeclaration } from '../src/architecture-contract';
 import snapshotModule from '../extension/workspace-snapshot.cjs';
 import storageModule from '../extension/prompt-template.cjs';
 import promptModule from '../extension/prompt-builder.cjs';
+import agentModule from '../extension/agent-handoff.cjs';
 
 const {buildArchitectureContext,composePrompt,DEFAULT_ARCHITECTURE_TEMPLATE,MAX_PROMPT_INPUT} = architecture;
 const original = {
@@ -122,4 +123,38 @@ test('enforces a total deadline even if an adapter never settles',async()=>{
     await timeout;
     expect(draftPlan.mock.calls[0][0].signal.aborted).toBe(true);
   } finally { vi.useRealTimers(); }
+});
+
+test.each([
+  ['codex','Codex','codexPath'],
+  ['claude','Claude Code','claudeCodePath'],
+  ['opencode','OpenCode','openCodePath'],
+])('prepares tasks for %s and uses its executable override',async(provider,name,setting)=>{
+  const {prepareAgentHandoff} = agentModule;
+  const readSetting = vi.fn(()=>process.execPath);
+  const options = {change:'sorting',provider,readSetting};
+  const plan = await prepareAgentHandoff({...options,stage:'plan',request:'Improve layout',rules:'Preserve IDs'});
+  expect(readSetting).toHaveBeenCalledWith(setting);
+  expect(plan.name).toBe(name);
+  expect(plan.program).toBe(process.execPath);
+  expect(plan.task).toContain('openspec/changes/sorting');
+  expect(plan.task).toContain('openspec status --change sorting --json');
+  expect(plan.task).toContain('Improve layout');
+  expect(plan.task).toContain('Preserve IDs');
+  expect(JSON.stringify(plan.env)).not.toContain('Improve layout');
+  const apply = await prepareAgentHandoff({...options,stage:'apply'});
+  expect(apply.task).toContain('openspec instructions apply --change sorting --json');
+  expect(apply.task).toContain('Leave archiving and Git commits to the user');
+  await expect(prepareAgentHandoff({...options,readSetting:()=> 'relative'})).rejects.toThrow('absolute executable path');
+});
+
+test('validates the selected change before handing off a README-only plan',async()=>{
+  const getStatus = vi.fn().mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('Invalid OpenSpec change ID.'));
+  const openAgent = vi.fn();
+  const handle = promptModule.createPromptBuilder({adapter:{getStatus},openAgent,maxInput:MAX_PROMPT_INPUT});
+  const action = {action:'draftWithAgent',provider:'codex',change:'sorting',request:'',includeArchitecture:false};
+  await handle(action);
+  expect(openAgent).toHaveBeenCalledWith({change:'sorting',provider:'codex',stage:'plan',request:'',rules:undefined});
+  await expect(handle({...action,change:'../sorting'})).rejects.toThrow('Invalid OpenSpec change ID');
+  expect(openAgent).toHaveBeenCalledTimes(1);
 });

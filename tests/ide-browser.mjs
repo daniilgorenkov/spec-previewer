@@ -24,6 +24,7 @@ try{
  const prompt=createPromptBuilder({
   adapter:{
    listChanges:async()=>['improve'],
+   getStatus:async change=>{assert.equal(change,'improve');},
    createChange:async (change,request)=>{
     assert.equal(request,'Describe the next feature.');
     return change;
@@ -56,9 +57,23 @@ try{
    list:async change=>filesSaved.filter(file=>file.path.includes('/'+change+'/')),
    open:async (_,path)=>filesSaved.find(file=>file.path===path),
   },
-  applyChange:async ({change,template})=>{
+  openAgent:async ({change,provider,stage,request})=>{
+   assert.equal(change,'improve');
+   assert.equal(provider,'codex');
+   assert.equal(stage,'plan');
+   assert.equal(request,'');
+   filesSaved.push({path:'openspec/changes/improve/proposal.md',text:'# Codex proposal'});
+   return {message:'Task copied. Paste and submit it in the Codex terminal.'};
+  },
+  applyChange:async ({change,template,provider,connection})=>{
    assert.equal(change,'add-next-feature');
    assert.match(template,/Follow Architecture Contract v1/);
+   if (provider!=='api') {
+    assert.ok(['claude','opencode','codex'].includes(provider));
+    assert.equal(connection,undefined);
+    return {message:'Task copied for '+provider+'.'};
+   }
+   assert.equal(connection.model,'fixture-model');
    return {message:'OpenCode is applying '+change+'.'};
   },
   archiveChange:async change=>({change,message:'Archived '+change+'.'}),
@@ -107,7 +122,7 @@ try{
  await page.getByRole('button',{name:'Back to architecture',exact:true}).waitFor();
  await page.getByRole('button',{name:'Open in editor',exact:true}).click();
  await page.waitForFunction(()=>window.sent.some(m=>m.type==='reveal'&&m.source.path==='openspec/specs/b/spec.md'));
- await page.getByText('vLLM connection',{exact:true}).click();
+ await page.getByText('API connection',{exact:true}).click();
  await page.getByLabel('Base URL').fill('http://10.81.6.40:7002/v1');
  await page.getByLabel('Model name').fill('fixture-model');
  await page.getByLabel('API token').fill('fixture-token');
@@ -122,6 +137,16 @@ try{
  assert.ok(canvasBounds.x+canvasBounds.width<=composerBounds.x+1,'The composer sits beside the architecture canvas');
  assert.equal(await page.getByRole('button',{name:'Hide Prompt Builder'}).getAttribute('aria-expanded'),'true');
  await page.getByLabel('OpenSpec change').selectOption('improve');
+ await page.getByRole('button',{name:'Codex',exact:true}).click();
+ await page.getByText('API connection',{exact:true}).waitFor({state:'detached'});
+ await page.getByRole('button',{name:'Draft Plan',exact:true}).click();
+ await page.getByRole('status').filter({hasText:'Task copied.'}).waitFor();
+ await page.getByRole('button',{name:'Refresh Plan Files'}).click();
+ const draft = page.getByRole('textbox',{name:'Plan draft',exact:true});
+ await draft.waitFor();
+ assert.equal(await draft.inputValue(),'# Codex proposal');
+ await page.getByRole('button',{name:'API',exact:true}).click();
+ assert.equal(await page.getByLabel('Model name').count(),1);
  await page.getByText('Architecture instruction template',{exact:true}).click();
  await page.getByLabel('Architecture rules').fill('Use custom architecture guidance.');
  await page.getByRole('button',{name:'Save Template'}).click();
@@ -133,7 +158,7 @@ try{
  await composer.waitFor({state:'hidden'});
  assert.ok((await canvas.boundingBox()).width>canvasBounds.width,'Hiding the sidebar expands the canvas');
  await canvas.getByRole('button',{name:'Back to architecture',exact:true}).waitFor();
- await page.getByText('vLLM connection',{exact:true}).waitFor();
+ await page.getByText('API connection',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Show Prompt Builder'}).click();
  await composer.waitFor();
  assert.equal(await page.getByLabel('Your request').inputValue(),'Cancel this plan.');
@@ -156,16 +181,23 @@ try{
  await page.getByRole('button',{name:'Copy Draft'}).click();
  await page.getByRole('status').filter({hasText:'Draft copied.'}).waitFor();
  assert.equal(clipboard,'# architecture.md');
- assert.equal(filesSaved.length,2);
+ assert.equal(filesSaved.filter(file=>file.path.includes('/add-next-feature/')).length,2);
  await page.getByRole('button',{name:'Open File in Editor'}).click();
  await page.waitForFunction(()=>window.sent.some(message=>message.type==='openPlanFile'&&message.path.endsWith('/architecture.md')));
  await page.getByRole('button',{name:'Apply Change'}).click();
  await page.getByRole('status').filter({hasText:'OpenCode is applying add-next-feature.'}).waitFor();
+ for (const [provider,name] of [['claude','Claude Code'],['opencode','OpenCode'],['codex','Codex']]) {
+  const button = page.getByRole('button',{name,exact:true});
+  await button.click();
+  assert.equal(await button.getAttribute('aria-pressed'),'true');
+  await page.getByRole('button',{name:'Apply Change',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Task copied for '+provider+'.'}).waitFor();
+ }
  await page.getByRole('button',{name:'Archive Change'}).click();
  await page.getByRole('status').filter({hasText:'Archived add-next-feature.'}).waitFor();
 
  await canvas.getByRole('button',{name:'Back to architecture',exact:true}).waitFor();
- console.log('PASS: side-by-side Prompt Builder, bookmark state, generation, apply, and archive');
+ console.log('PASS: Prompt Builder, generation, Codex handoff, apply, and archive');
  assert.deepEqual(errors,[]);
  console.log('PASS: IDE bundle, overlay toggle, stable position and source reveal');
 }finally{await browser.close();}

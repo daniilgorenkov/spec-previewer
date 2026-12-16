@@ -131,6 +131,49 @@ For the spec-driven workflow, the builder SHALL draft missing native artifacts i
 - **WHEN** a native artifact has already been completed or skipped by OpenSpec
 - **THEN** the builder respects that status while drafting the remaining files.
 
+### Requirement: Choose an OpenSpec workflow provider
+
+The IDE workspace SHALL offer Codex, Claude Code, OpenCode, and API in one provider selector. Plan and apply actions SHALL use the selected provider. API SHALL be the default and SHALL expose the local OpenAI-compatible connection settings.
+
+#### Scenario: Draft a plan with a coding CLI
+
+- **WHEN** the user drafts a plan with Codex, Claude Code, or OpenCode selected for a valid change
+- **THEN** the host opens the selected installed CLI in the workspace with no initial prompt
+- **AND** the copied task directs the CLI to read the change brief if present and draft the missing artifacts using native OpenSpec instructions
+- **AND** the task includes the typed request when supplied and the architecture template when enabled
+- **AND** the user can load the resulting files using **Refresh Plan Files**.
+
+#### Scenario: Apply a reviewed change
+
+- **WHEN** the user applies a change and native OpenSpec instructions report that it is ready
+- **THEN** a selected coding CLI receives a task through the clipboard for manual submission, or API uses the configured local model in the OpenCode apply session
+- **AND** the workflow leaves archival and committing to the user.
+
+#### Scenario: Apply a change that is not ready
+
+- **WHEN** native OpenSpec instructions report that the change is blocked or complete
+- **THEN** the builder reports the apply state in place of starting a session.
+
+#### Scenario: Configure a coding CLI executable
+
+- **WHEN** the editor cannot find a selected CLI
+- **THEN** the builder reports the missing CLI and its machine-scoped path setting.
+
+```yaml architecture
+version: 1
+affects: [ide-host, ide-webview, prompt-builder, openspec-cli, openspec-apply-runner, vllm-client]
+modules:
+  - id: codex-handoff
+    name: Coding CLI handoff
+    parentId: ide-host
+    description: Resolves Codex, Claude Code, and OpenCode and prepares tasks for planning and applying an OpenSpec change.
+    implementation:
+      - {path: extension/agent-handoff.cjs, kind: file}
+relations:
+  - {id: ide-host-to-codex-handoff, source: ide-host, target: codex-handoff, type: calls}
+  - {id: openspec-apply-runner-to-codex-handoff, source: openspec-apply-runner, target: codex-handoff, type: calls}
+```
+
 ### Requirement: Find nested architecture modules
 
 The workspace SHALL search architecture modules by name or stable ID across all levels and open a selected result in its parent scope.

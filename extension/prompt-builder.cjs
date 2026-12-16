@@ -1,6 +1,6 @@
 const PLAN_TIMEOUT_MS = 120000;
 
-function createPromptBuilder({adapter,templates,buildArchitectureContext,maxInput,writeClipboard,checkConnection,artifacts,draftPlan,applyChange,archiveChange,
+function createPromptBuilder({adapter,templates,buildArchitectureContext,maxInput,writeClipboard,checkConnection,artifacts,draftPlan,applyChange,archiveChange,openAgent,
   planTimeout=PLAN_TIMEOUT_MS}) {
   let running;
 
@@ -10,20 +10,20 @@ function createPromptBuilder({adapter,templates,buildArchitectureContext,maxInpu
     }
   }
 
-  function architectureOptions({includeArchitecture,template},snapshot) {
+  function architectureTemplate({includeArchitecture,template}) {
     if (typeof includeArchitecture !== 'boolean' || (includeArchitecture &&
         (typeof template !== 'string' || template.length>maxInput))) {
       throw new Error('Invalid architecture template settings.');
     }
-    return includeArchitecture ? {
-      context:buildArchitectureContext(snapshot?.currentContract,snapshot?.manifestError),
-      template,
-    } : undefined;
+    return includeArchitecture ? template : undefined;
   }
 
   async function generatePlan(message,snapshot,onProgress) {
     validateRequest(message.request);
-    const architecture = architectureOptions(message,snapshot);
+    const template = architectureTemplate(message);
+    const architecture = template===undefined ? undefined : {
+      context:buildArchitectureContext(snapshot?.currentContract,snapshot?.manifestError),template,
+    };
     if (running) throw new Error('A plan is already being generated.');
     const controller = new AbortController();
     const {signal} = controller;
@@ -69,6 +69,14 @@ function createPromptBuilder({adapter,templates,buildArchitectureContext,maxInpu
         return adapter.createChange(message.change,message.request);
       case 'listChanges': return adapter.listChanges();
       case 'generatePlan': return generatePlan(message,snapshot,onProgress);
+      case 'draftWithAgent': {
+        if (typeof message.request!=='string' || message.request.length>maxInput) {
+          throw new Error('Enter a request of up to '+maxInput+' characters.');
+        }
+        const rules = architectureTemplate(message);
+        await adapter.getStatus(message.change);
+        return openAgent({change:message.change,provider:message.provider,stage:'plan',request:message.request,rules});
+      }
       case 'cancelPlan':
         if (running && (message.requestId===undefined || running.requestId===message.requestId)) {
           running.controller.abort(new Error('Plan generation canceled.'));

@@ -44,10 +44,16 @@ Plan generation writes each completed draft into the selected active change. The
 
 Apply checks OpenSpec's native apply state and launches the installed apply skill in an interactive OpenCode terminal. The launched session uses the selected self-hosted vLLM model and receives the architecture rules. Archive asks for confirmation, then runs the native OpenSpec archive command with the selected spec-sync option. The workspace refreshes on filesystem changes and after archiving.
 
+## Choose a workflow provider
+
+This changes architecture, behavior, and implementation. The IDE webview groups Codex, Claude Code, OpenCode, and API in one selector above the workspace. Drafting and applying use the selected provider. API is the default and exposes the existing local OpenAI-compatible connection settings. API drafting and the API-backed OpenCode implementation session use that connection.
+
+The host validates the change with the OpenSpec CLI and checks native apply readiness before implementation. The existing handoff module resolves each supported coding CLI and prepares a stage-specific task. The host opens the chosen CLI in the workspace with no initial prompt and copies the task for the user to paste and submit. Each CLI manages its own authentication, model, and approvals.
+
 ## Find applied architecture modules
 
 The canvas keeps its hierarchy when OpenSpec moves a change to the archive. Module search includes nested records from the current composed graph and opens the selected match in its parent scope. This provides a direct route from an applied module name or stable ID to its block and bindings.
 
 ## Prompt Builder sidebar
 
-The IDE webview hosts the composer alongside the architecture canvas in a right-hand sidebar. It opens by default and a persistent bookmark toggles its visibility. Both views stay mounted while the sidebar is hidden so the canvas selection and composer state survive toggling. The vLLM connection panel remains above the shared workspace.
+The IDE webview hosts the composer alongside the architecture canvas in a right-hand sidebar. It opens by default and a persistent bookmark toggles its visibility. Both views stay mounted while the sidebar is hidden so the canvas selection and composer state survive toggling. The provider selector and the selected API connection settings sit above the shared workspace.

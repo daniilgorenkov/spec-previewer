@@ -2,7 +2,7 @@
   "name": "spec-previewer",
   "displayName": "Spec Previewer",
   "description": "Local interactive specification explorer",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "daniilgorenkov",
   "engines": {
     "vscode": "^1.90.0"
@@ -35,6 +35,24 @@
           "default": "",
           "scope": "machine",
           "description": "Absolute path to the OpenSpec executable. Leave empty to use the editor’s PATH."
+        },
+        "specPreviewer.codexPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Absolute path to the Codex CLI executable (codex.exe on Windows). Leave empty to use the editor’s PATH."
+        },
+        "specPreviewer.claudeCodePath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Absolute path to the Claude Code executable (claude.exe on Windows)."
+        },
+        "specPreviewer.openCodePath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Absolute path to the OpenCode executable (opencode.exe on Windows). Also used for API-backed apply."
         }
       }
     },

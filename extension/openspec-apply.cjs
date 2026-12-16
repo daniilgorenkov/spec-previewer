@@ -1,9 +1,9 @@
 const fs = require('node:fs/promises');
-const {constants} = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {readWorkspaceFile} = require('./workspace-files.cjs');
 const {resolveInferenceTarget} = require('./vllm-client.cjs');
+const {findAgent} = require('./agent-handoff.cjs');
 
 const skillPath = 'skills/openspec-apply-change/SKILL.md';
 const provider = 'spec-previewer-vllm';
@@ -14,21 +14,6 @@ async function readApplySkill(root) {
     catch (error) { if (error.code!=='ENOENT') throw error; }
   }
   throw new Error('OpenSpec apply skill is missing. Install the openspec-apply-change skill in the selected workspace.');
-}
-
-async function findOpenCode() {
-  const executable = process.platform==='win32' ? 'opencode.exe' : 'opencode';
-  const dirs = [...(process.env.PATH ?? '').split(path.delimiter),path.join(os.homedir(),'.opencode','bin')];
-  for (const dir of dirs.filter(path.isAbsolute)) {
-    const candidate = path.join(dir,executable);
-    try {
-      await fs.access(candidate,constants.X_OK);
-      if ((await fs.stat(candidate)).isFile()) return candidate;
-    } catch (error) {
-      if (!['ENOENT','ENOTDIR','EACCES','EPERM'].includes(error.code)) throw error;
-    }
-  }
-  throw new Error('OpenCode was not found. Install OpenCode or add it to the editor PATH.');
 }
 
 function buildApplyPrompt(change,instructions,skill,architectureRules) {
@@ -68,9 +53,9 @@ function openCodeConfig(target) {
   };
 }
 
-async function prepareApplySession(root,{change,instructions,rules,settings,openSpecPath}) {
-  const [skill,program,target] = await Promise.all([
-    readApplySkill(root),findOpenCode(),resolveInferenceTarget(settings),
+async function prepareApplySession(root,{change,instructions,rules,settings,openSpecPath,readSetting=()=>undefined}) {
+  const [skill,{program},target] = await Promise.all([
+    readApplySkill(root),findAgent('opencode',readSetting),resolveInferenceTarget(settings),
   ]);
   const configuration = await fs.mkdtemp(path.join(os.tmpdir(),'spec-previewer-opencode-'));
   const searchPath = [path.dirname(program),openSpecPath ? path.dirname(openSpecPath) : '',process.env.PATH].filter(Boolean).join(path.delimiter);

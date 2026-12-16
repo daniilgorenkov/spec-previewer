@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArchitectureView } from './architecture-view';
-import { PromptBuilder } from './prompt-builder';
+import { PromptBuilder, type WorkflowProvider } from './prompt-builder';
 import { VllmConnection, type ModelConnection } from './vllm-connection';
 import { ManifestView, evidenceKey, type EvidenceReply } from './manifest-view';
 import { buildManifestWorkspace } from './manifest-workspace';
@@ -15,10 +15,12 @@ import './style.css';
 declare function acquireVsCodeApi(): {postMessage(message:unknown):void};
 const vscode = acquireVsCodeApi();
 const postPromptMessage = (message:unknown)=>vscode.postMessage(message);
+const providers = {codex:'Codex',claude:'Claude Code',opencode:'OpenCode',api:'API'} as const;
 type Snapshot = {revision:number; files?:ProjectFiles; contract?:ArchitectureContract; documents?:Record<string,BoundDocument>; diagnostics?:string[]; manifestError?:string; architectureChanges?:string[]; previewChange?:string; previewApplied?:boolean};
 
 function App() {
   const [showPrompt,setShowPrompt] = useState(true);
+  const [provider,setProvider] = useState<WorkflowProvider>('api');
   const [connection,setConnection] = useState<ModelConnection>({baseUrl:'',model:'',token:''});
   const [connectionResult,setConnectionResult] = useState<{message:string;error?:boolean}>();
   const [checking,setChecking] = useState(false);
@@ -66,13 +68,18 @@ function App() {
       <div><h1>Spec Previewer</h1><p>Local workspace</p></div>
       <button onClick={()=>send('refresh')}>Refresh</button>
     </header>
-    <VllmConnection connection={connection} checking={checking} result={connectionResult}
+    <div className="workflow-providers" role="group" aria-label="Workflow provider">
+      <span>Workflow provider</span>
+      {(Object.keys(providers) as WorkflowProvider[]).map(id=><button type="button" key={id}
+        aria-pressed={id===provider} onClick={()=>setProvider(id)}>{providers[id]}</button>)}
+    </div>
+    {provider==='api' && <VllmConnection connection={connection} checking={checking} result={connectionResult}
       onChange={value=>{setConnection(value);setConnectionResult(undefined);}}
       onCheck={()=>{
         setChecking(true);
         setConnectionResult(undefined);
         postPromptMessage({type:'prompt',action:'checkConnection',requestId:--connectionRequest.current,connection});
-      }}/>
+      }}/>}
     <div className="ide-workbench">
       <section className="ide-canvas" aria-label="Architecture workspace">
         {!!snapshot?.architectureChanges?.length && <div className="architecture-toolbar">
@@ -92,7 +99,7 @@ function App() {
           <p className="warning">{snapshot?'No architecture manifest or supported OpenSpec files found.':'Reading workspace…'}</p>}
       </section>
       <aside className="prompt-sidebar" id="prompt-sidebar" hidden={!showPrompt}>
-        <PromptBuilder postMessage={postPromptMessage} connection={connection}/>
+        <PromptBuilder postMessage={postPromptMessage} connection={connection} provider={provider}/>
       </aside>
       <div className="prompt-rail">
         <button className="prompt-bookmark" type="button" aria-controls="prompt-sidebar" aria-expanded={showPrompt}

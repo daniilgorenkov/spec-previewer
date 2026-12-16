@@ -14,6 +14,7 @@ const {resolveVllmSettings} = require('./vllm-settings.cjs');
 const {createArtifactStore} = require('./prompt-artifact.cjs');
 const {prepareApplySession} = require('./openspec-apply.cjs');
 const {createPlanDrafter} = require('./prompt-plan.cjs');
+const {prepareAgentHandoff} = require('./agent-handoff.cjs');
 
 const applyTerminals = new Map();
 
@@ -32,27 +33,39 @@ async function open(context) {
       apiKey:process.env.VLLM_API_KEY,
     },overrides);
   }
-  const openSpecPath = ()=>vscode.workspace.getConfiguration('specPreviewer').get('openSpecPath');
+  const readSetting = key=>vscode.workspace.getConfiguration('specPreviewer').get(key);
+  const openSpecPath = ()=>readSetting('openSpecPath');
   const adapter = createOpenSpecAdapter(root,args=>runOpenSpec(root,args,openSpecPath()));
   const artifacts = createArtifactStore(root);
 
-  async function applyChange({change,connection,template}) {
+  async function openAgent(task) {
+    const session = await prepareAgentHandoff({...task,readSetting,openSpecPath:openSpecPath()});
+    await vscode.env.clipboard.writeText(session.task);
+    const terminal = vscode.window.createTerminal({
+      name:session.name+' · '+task.change,cwd:root,shellPath:session.program,shellArgs:[],env:session.env,
+    });
+    terminal.show();
+    return {message:'Task copied. Paste and submit it in the '+session.name+' terminal.'};
+  }
+
+  async function applyChange({change,connection,template,provider='api'}) {
     const instructions = await adapter.getApply(change);
     if (instructions.state==='blocked') {
       const missing = instructions.missingArtifacts?.join(', ');
       throw new Error('OpenSpec apply is blocked.'+(missing?' Missing artifacts: '+missing+'.':' '+instructions.instruction));
     }
     if (instructions.state==='all_done') return {message:'All OpenSpec tasks are complete. The change can be archived.'};
+    const rules = typeof template==='string' && template.trim() && template.length<=architecture.MAX_PROMPT_INPUT
+      ? template : architecture.DEFAULT_ARCHITECTURE_TEMPLATE;
+    if (provider!=='api') return openAgent({change,provider,stage:'apply',rules});
     const key = JSON.stringify([root,change]);
     const existing = applyTerminals.get(key);
     if (existing) {
       existing.show();
       return {message:'Opened the running OpenCode session for '+change+'.'};
     }
-    const rules = typeof template==='string' && template.trim() && template.length<=architecture.MAX_PROMPT_INPUT
-      ? template : architecture.DEFAULT_ARCHITECTURE_TEMPLATE;
     const session = await prepareApplySession(root,{
-      change,instructions,rules,settings:await modelSettings(connection),openSpecPath:openSpecPath(),
+      change,instructions,rules,settings:await modelSettings(connection),openSpecPath:openSpecPath(),readSetting,
     });
     try {
       const terminal = vscode.window.createTerminal({
@@ -114,7 +127,7 @@ async function open(context) {
     buildArchitectureContext:architecture.buildArchitectureContext,
     maxInput:architecture.MAX_PROMPT_INPUT,
     writeClipboard:text=>vscode.env.clipboard.writeText(text),
-    artifacts,applyChange,archiveChange,
+    artifacts,applyChange,archiveChange,openAgent,
     checkConnection:async overrides=>checkConnection(await modelSettings(overrides)),
   });
   const assets = vscode.Uri.joinPath(context.extensionUri,'webview');
