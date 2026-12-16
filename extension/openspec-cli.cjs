@@ -1,9 +1,10 @@
 const {execFile} = require('node:child_process');
 const {promisify} = require('node:util');
-const {access,lstat,stat} = require('node:fs/promises');
+const {access,lstat,stat,mkdtemp,mkdir,realpath,rm,writeFile} = require('node:fs/promises');
+const {tmpdir} = require('node:os');
 const {constants} = require('node:fs');
 const path = require('node:path');
-const {resolveWorkspacePath} = require('./workspace-files.cjs');
+const {resolveWorkspacePath,relativePath,readWorkspaceFile} = require('./workspace-files.cjs');
 
 const exec = promisify(execFile);
 const token = value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(value);
@@ -223,4 +224,43 @@ function createOpenSpecAdapter(root, run = args=>runOpenSpec(root,args)) {
   };
 }
 
-module.exports = {createOpenSpecAdapter,runOpenSpec};
+async function projectOpenSpec(root,files,change,configuredPath) {
+  if (!token(change) || change==='archive') throw new Error('Invalid OpenSpec change ID.');
+  const directory = 'changes/'+change+'/';
+  const targets = new Set();
+  const projected = Object.create(null);
+  const temporary = await realpath(await mkdtemp(path.join(tmpdir(),'spec-previewer-sync-')));
+  try {
+    async function copy(relative,text) {
+      const file = path.join(temporary,relativePath(relative));
+      await mkdir(path.dirname(file),{recursive:true});
+      await writeFile(file,text);
+    }
+    for (const [file,text] of Object.entries(files)) {
+      if (file.startsWith('specs/')) projected[file] = text;
+      else if (!file.startsWith(directory)) continue;
+      if (file.startsWith(directory+'specs/')) targets.add(file.slice(directory.length));
+      await copy('openspec/'+file,text);
+    }
+    for (const file of ['openspec/config.yaml','openspec/config.yml','openspec/'+directory+'.openspec.yaml']) {
+      const source = await readWorkspaceFile(root,file).catch(error=>{ if (error.code!=='ENOENT') throw error; });
+      if (source) await copy(file,source.text);
+    }
+    const adapter = createOpenSpecAdapter(temporary,args=>runOpenSpec(temporary,args,configuredPath));
+    const status = await adapter.getStatus(change);
+    if (path.relative(temporary,status.root?.path ?? status.planningHome?.root ?? root)!=='') {
+      throw new Error('OpenSpec did not confirm the temporary project root.');
+    }
+    const expected = status.artifactPaths?.specs?.existingOutputPaths;
+    if (!Array.isArray(expected) || expected.length!==targets.size || expected.some(file=>
+      typeof file!=='string' || !targets.has(path.relative(path.join(temporary,'openspec',directory),file).split(path.sep).join('/')))) {
+      throw new Error('OpenSpec did not recognize all copied delta specs.');
+    }
+    await adapter.archive(change,true);
+    const budget = {count:0,bytes:0};
+    for (const file of targets) projected[file] = (await readWorkspaceFile(temporary,'openspec/'+file,budget)).text;
+    return projected;
+  } finally { await rm(temporary,{recursive:true,force:true}); }
+}
+
+module.exports = {createOpenSpecAdapter,runOpenSpec,projectOpenSpec};

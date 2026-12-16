@@ -10,7 +10,7 @@ const currentSpec = /^specs\/.+\/spec\.md$/;
 const deltaSpec = /^changes\/(?!archive\/)([^/]+)\/specs\/.+\/spec\.md$/;
 const marker = /(?:`{3,}|~{3,})[ \t]*yaml[ \t]+architecture\b/;
 
-type Fence = {text:string; ref:Evidence; error?:string};
+type Fence = {text:string; ref:Evidence; error?:string; origin?:'declared'|'proposed'};
 type ArchitectureInputs = {current:Fence[]; changes:Map<string,Fence[]>};
 
 export function readSpecArchitecture(files:Record<string,string>):ArchitectureInputs {
@@ -63,11 +63,11 @@ export function composeSpecArchitecture(base:ArchitectureContract|undefined, fen
     for (const record of additions) records.set(record.id,record);
   }
 
-  for (const {text,ref,error} of fences) {
+  for (const {text,ref,error,origin:fenceOrigin} of fences) {
     const location = ref.path+':'+ref.startLine;
     try {
       if (error) throw new Error(error);
-      const declaration = parseArchitectureDeclaration(text,ref,origin);
+      const declaration = parseArchitectureDeclaration(text,ref,fenceOrigin ?? origin);
       edit(modules,moduleOperations,declaration.modules,declaration.removeModules,location);
       edit(relations,relationOperations,declaration.relations,declaration.removeRelations,location);
       for (const id of declaration.affects) bindings.push({id,path:ref.path,location});
@@ -89,4 +89,27 @@ export function composeSpecArchitecture(base:ArchitectureContract|undefined, fen
     const owners = [...new Set(fences.map(({ref})=>ref.path+':'+ref.startLine))];
     throw new Error(owners.join(', ')+' — '+(error as Error).message);
   }
+}
+
+
+export function composeProjectedArchitecture(base:ArchitectureContract|undefined,inputs:ArchitectureInputs,
+  change:string,projectedFiles:Record<string,string>) {
+  const previous = new Map(inputs.current.map(fence=>[fenceKey(fence.ref.path,fence),fence]));
+  const prefix = 'openspec/changes/'+change+'/';
+  const proposed = new Map(inputs.changes.get(change)?.map(fence=>[
+    fenceKey('openspec/'+fence.ref.path.slice(prefix.length),fence),fence,
+  ]));
+  const fences = readSpecArchitecture(projectedFiles).current.map((projected):Fence=>{
+    const key = fenceKey(projected.ref.path,projected);
+    const existing = previous.get(key);
+    if (existing) return existing;
+    const source = proposed.get(key);
+    if (source) return {...source,origin:'proposed'};
+    throw new Error(projected.ref.path+':'+projected.ref.startLine+' — Cannot trace a projected architecture fence to its source.');
+  });
+  return {contract:composeSpecArchitecture(base,fences,'declared'),hasDeclarations:fences.length>0};
+}
+
+function fenceKey(path:string,{text,error}:Fence) {
+  return JSON.stringify([path,text,error]);
 }

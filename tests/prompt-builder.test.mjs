@@ -61,7 +61,9 @@ relations: [{id: reads, source: child, target: parent, type: reads_from}]
 ~~~`);
     await writeFile(join(root,'openspec/changes/demo/specs/example/spec.md'),
       '~~~yaml architecture\nversion: 1\nmodules: [{id: child, name: Draft child}]\n~~~');
-    const snapshot = await snapshotModule.snapshotWorkspace(root,architecture,'demo');
+    const snapshot = await snapshotModule.snapshotWorkspace(root,architecture,'demo',{
+      projectSpecs:async files=>({'specs/example/spec.md':files['changes/demo/specs/example/spec.md']}),
+    });
     expect(snapshot.contract.modules.find(module=>module.id==='child').name).toBe('Draft child');
     const writeClipboard = vi.fn();
     const proposal = {path:'openspec/changes/demo/proposal.md',text:'Model draft'};

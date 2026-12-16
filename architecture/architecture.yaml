@@ -260,6 +260,7 @@ modules:
     evidence:
       - { path: extension/openspec-cli.cjs, startLine: 26, endLine: 70 }
       - { path: extension/openspec-cli.cjs, startLine: 94, endLine: 169 }
+      - { path: extension/openspec-cli.cjs, startLine: 227, endLine: 264 }
     specs:
       - format: openspec
         path: openspec/changes/architecture-aware-prompt-builder/specs/architecture-aware-prompt-builder/spec.md
@@ -430,7 +431,7 @@ modules:
     origin: discovered
     evidence:
       - { path: src/spec-architecture.ts, startLine: 16, endLine: 41 }
-      - { path: src/spec-architecture.ts, startLine: 43, endLine: 92 }
+      - { path: src/spec-architecture.ts, startLine: 43, endLine: 115 }
       - { path: tests/spec-architecture.test.ts, startLine: 25, endLine: 47 }
     specs:
       - format: openspec
@@ -482,6 +483,9 @@ modules:
       - format: openspec
         path: openspec/changes/architecture-aware-prompt-builder/specs/architecture-aware-prompt-builder/spec.md
         anchor: requirement-verify-complete-delta-input-before-sync
+      - format: openspec
+        path: openspec/changes/architecture-aware-prompt-builder/specs/architecture-aware-prompt-builder/spec.md
+        anchor: requirement-preview-the-native-spec-sync-result
     implementation:
       - { path: extension/workspace-snapshot.cjs, kind: file }
   - id: architecture-adapter
@@ -1086,3 +1090,12 @@ relations:
     origin: declared
     evidence:
       - { path: extension/openspec-apply.cjs, startLine: 56, endLine: 59 }
+  - id: workspace-snapshot-to-openspec-cli
+    source: workspace-snapshot
+    target: openspec-cli
+    type: calls
+    description: Request an isolated native projection of selected spec deltas through the IDE host.
+    origin: declared
+    evidence:
+      - { path: extension/workspace-snapshot.cjs, startLine: 86, endLine: 103 }
+      - { path: extension/openspec-cli.cjs, startLine: 227, endLine: 264 }

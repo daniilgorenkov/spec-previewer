@@ -65,3 +65,7 @@ The IDE host resolves and normalizes the effective API address when the user con
 ## Verify the selected change before syncing
 
 The IDE host takes the expected delta paths from the native status response. The workspace snapshot reads the current specs and only the selected change for Sync, recording file-specific failures. It reports incomplete input, composition errors, and a complete change without declarations independently. Archive Without Sync follows the existing confirmed native path.
+
+## Project the result of native spec sync
+
+The snapshot uses the OpenSpec CLI adapter to run the native archive and spec merge against a disposable project assembled from bounded local source reads. The adapter verifies the temporary planning root before invoking archive. Preview and Sync verification use the same projected Markdown. The spec architecture composer validates all surviving declarations against the original manifest and retains source locations and proposed provenance. If the installed CLI cannot project the change, Sync is blocked and the preview shows the diagnostic.

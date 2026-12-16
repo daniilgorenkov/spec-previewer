@@ -47,11 +47,12 @@ test('refreshes current and proposed graphs from saved specs without a manifest'
   expect(baseline.contract.modules[0]).toMatchObject({name:'Original',origin:'declared'});
   expect(baseline.documents[currentPath].text).toBe(declaration('Original'));
   expect(baseline.evidence.has(JSON.stringify([currentPath,1,4]))).toBe(true);
-  const preview = await snapshotWorkspace(root,architecture,'rename');
+  const projectSpecs = async files=>({[currentPath.slice(9)]:files[deltaPath.slice(9)]});
+  const preview = await snapshotWorkspace(root,architecture,'rename',{projectSpecs});
   expect(preview.previewApplied).toBe(true);
   expect(preview.contract.modules[0]).toMatchObject({name:'Updated',origin:'proposed'});
   await writeFile(join(root,deltaPath),'~~~yaml architecture\nversion: 99\n~~~');
-  const rejected = await snapshotWorkspace(root,architecture,'rename');
+  const rejected = await snapshotWorkspace(root,architecture,'rename',{projectSpecs});
   expect(rejected.previewApplied).toBe(false);
   expect(rejected.diagnostics).toEqual([expect.stringContaining(deltaPath+':1')]);
   expect(rejected.contract).toEqual(baseline.contract);

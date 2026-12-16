@@ -143,6 +143,27 @@ version: 1
 affects: [workspace-snapshot, ide-host, openspec-cli]
 ```
 
+### Requirement: Preview the native spec sync result
+
+Preview and Sync verification SHALL compose the requirements produced by a native merge in an isolated temporary OpenSpec project. They SHALL validate all surviving declarations together against the applied manifest. Preview SHALL preserve original evidence and proposed provenance alongside an independent current contract. The IDE SHALL block Sync if the exact projection is unavailable.
+
+#### Scenario: An added requirement duplicates a current declaration
+
+- **WHEN** an ADDED requirement and a surviving current requirement declare the same module
+- **THEN** Preview reports the conflict and Sync is blocked.
+
+#### Scenario: A modified, removed, or renamed requirement changes declaration ownership
+
+- **WHEN** native merge replaces, removes, or renames a requirement
+- **THEN** Preview uses the resulting requirements and validates references to surviving modules and relations.
+
+```yaml architecture
+version: 1
+affects: [spec-architecture, workspace-snapshot, openspec-cli, ide-host]
+relations:
+  - {id: workspace-snapshot-to-openspec-cli, source: workspace-snapshot, target: openspec-cli, type: calls}
+```
+
 ### Requirement: Draft the complete OpenSpec plan
 
 For the spec-driven workflow, the builder SHALL draft missing native artifacts in dependency order and produce an architecture.md document when architecture guidance is enabled. It SHALL retain the existing artifacts as inputs and present the saved files for review before starting implementation.

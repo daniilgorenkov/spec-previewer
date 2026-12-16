@@ -5,7 +5,7 @@ const {readWorkspaceFile,resolveWorkspacePath} = require('./workspace-files.cjs'
 const manifestPath = 'architecture/architecture.yaml';
 const supported = key => /^(?:specs\/.+\/spec\.md|changes\/(?!archive\/)[^/]+\/(?:specs\/.+\/spec\.md|(?:proposal|design|tasks|architecture|README)\.md))$/.test(key);
 
-async function snapshotWorkspace(root, {parseArchitecture,readSpecArchitecture,composeSpecArchitecture}, requestedChange,{expectedDeltaPaths,selectedOnly=false}={}) {
+async function snapshotWorkspace(root, {parseArchitecture,readSpecArchitecture,composeSpecArchitecture,composeProjectedArchitecture}, requestedChange,{expectedDeltaPaths,selectedOnly=false,projectSpecs}={}) {
   const documents = Object.create(null);
   const files = Object.create(null);
   const sources = new Map();
@@ -73,28 +73,41 @@ async function snapshotWorkspace(root, {parseArchitecture,readSpecArchitecture,c
       message:failure ? failure.join(' — ') : (missing || extra)+' — Delta paths differ from native OpenSpec status.',
     };
   }
-  const {current,changes} = readSpecArchitecture(files);
-  const architectureChanges = [...changes.keys()];
-  const previewChange = changes.has(requestedChange) ? requestedChange : undefined;
-  let previewApplied = false;
+  const inputs = readSpecArchitecture(files);
+  const deltaChangeIds = Object.keys(files)
+    .map(file=>/^changes\/([^/]+)\/specs\/.+\/spec\.md$/.exec(file)?.[1]).filter(Boolean);
+  const architectureChanges = [...new Set([...inputs.changes.keys(),...deltaChangeIds])];
+  const previewChange = architectureChanges.includes(requestedChange) ? requestedChange : undefined;
+  const manifest = contract;
   try {
-    contract = composeSpecArchitecture(contract,current,'declared');
+    contract = composeSpecArchitecture(manifest,inputs.current,'declared');
   } catch (error) {
     return {files,sources,architectureChanges,manifestError:error.message,diagnostics};
   }
   const currentContract = contract;
+  let previewApplied = false;
   if (previewChange && !previewStatus) {
+    let projected;
     try {
-      contract = composeSpecArchitecture(contract,changes.get(previewChange),'proposed');
-      previewApplied = true;
-      previewStatus = {kind:'ready'};
+      if (!projectSpecs) throw new Error('The installed OpenSpec CLI is required for an exact preview.');
+      projected = await projectSpecs(files,previewChange);
     } catch (error) {
-      diagnostics.push(error.message);
-      previewStatus = {kind:'invalid',message:error.message};
+      previewStatus = {kind:'unavailable',message:'OpenSpec projection unavailable for '+previewChange+' — '+error.message};
+      diagnostics.push(previewStatus.message);
+    }
+    if (projected) {
+      try {
+        const result = composeProjectedArchitecture(manifest,inputs,previewChange,projected);
+        contract = result.contract;
+        previewApplied = true;
+        previewStatus = {kind:result.hasDeclarations ? 'ready' : 'no-declarations'};
+      } catch (error) {
+        diagnostics.push(error.message);
+        previewStatus = {kind:'invalid',message:error.message};
+      }
     }
   }
-
-  if (requestedChange && !previewStatus) previewStatus = {kind:'no-declarations'};
+  if (requestedChange && !previewStatus) previewStatus = {kind:'incomplete',message:'No delta specs were read for '+requestedChange+'.'};
 
   if (contract) {
     const bindings = new Set(contract.modules.flatMap(module => module.specs.map(spec => spec.path)));

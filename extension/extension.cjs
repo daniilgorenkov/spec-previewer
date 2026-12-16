@@ -6,7 +6,7 @@ const architecture = require('./generated/architecture-contract.cjs');
 const {snapshotWorkspace,assertSyncPreview} = require('./workspace-snapshot.cjs');
 const {relativePath,readWorkspaceFile,evidenceRange} = require('./workspace-files.cjs');
 
-const {createOpenSpecAdapter,runOpenSpec} = require('./openspec-cli.cjs');
+const {createOpenSpecAdapter,runOpenSpec,projectOpenSpec} = require('./openspec-cli.cjs');
 const {createPromptTemplateStorage} = require('./prompt-template.cjs');
 const {createPromptBuilder} = require('./prompt-builder.cjs');
 const {checkConnection,createInferenceSession,normalizeBaseUrl} = require('./vllm-client.cjs');
@@ -37,6 +37,7 @@ async function open(context) {
   const openSpecPath = ()=>readSetting('openSpecPath');
   const adapter = createOpenSpecAdapter(root,args=>runOpenSpec(root,args,openSpecPath()));
   const artifacts = createArtifactStore(root);
+  const projectSpecs = (files,change)=>projectOpenSpec(root,files,change,openSpecPath());
 
   async function openAgent(task) {
     const session = await prepareAgentHandoff({...task,readSetting,openSpecPath:openSpecPath()});
@@ -115,7 +116,7 @@ async function open(context) {
       if (!Array.isArray(expected) || !expected.length || expected.some(file=>typeof file!=='string' || !path.isAbsolute(file))) {
         throw new Error('OpenSpec did not report valid delta paths for Sync.');
       }
-      const preview = await snapshotWorkspace(root,architecture,change,{expectedDeltaPaths:expected,selectedOnly:true});
+      const preview = await snapshotWorkspace(root,architecture,change,{expectedDeltaPaths:expected,selectedOnly:true,projectSpecs});
       assertSyncPreview(preview);
     }
     const result = await adapter.archive(change,syncSpecs);
@@ -150,7 +151,7 @@ async function open(context) {
   async function refresh() {
     const request = ++generation;
     try {
-      const snapshot = await snapshotWorkspace(root,architecture,previewChange);
+      const snapshot = await snapshotWorkspace(root,architecture,previewChange,{projectSpecs});
       if (disposed || request !== generation) return;
       current = snapshot;
       revision++;

@@ -208,7 +208,12 @@ try{
 const {snapshotWorkspace}=await import('../extension/workspace-snapshot.cjs');
 const snapshot=await snapshotWorkspace(process.cwd(),architecture);
 const changeId='spec-driven-architecture';
-const proposal=await snapshotWorkspace(process.cwd(),architecture,changeId);
+const proposal=await snapshotWorkspace(process.cwd(),architecture,changeId,{
+ projectSpecs:async files=>({
+  ...Object.fromEntries(Object.entries(files).filter(([file])=>file.startsWith('specs/'))),
+  'specs/architecture-declarations/spec.md':files['changes/'+changeId+'/specs/architecture-declarations/spec.md'],
+ }),
+});
 const view=({contract,files,documents,architectureChanges,previewChange,previewApplied},revision)=>
  ({contract,files,documents,architectureChanges,previewChange,previewApplied,revision});
 const dogfood=view(snapshot,2);
