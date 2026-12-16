@@ -3,7 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const architecture = require('./generated/architecture-contract.cjs');
-const {snapshotWorkspace} = require('./workspace-snapshot.cjs');
+const {snapshotWorkspace,assertSyncPreview} = require('./workspace-snapshot.cjs');
 const {relativePath,readWorkspaceFile,evidenceRange} = require('./workspace-files.cjs');
 
 const {createOpenSpecAdapter,runOpenSpec} = require('./openspec-cli.cjs');
@@ -97,7 +97,8 @@ async function open(context) {
     if (apply.state!=='all_done' && applyTerminals.has(JSON.stringify([root,change]))) {
       notes.push('An OpenCode apply session is still open. Finish or stop it before confirming.');
     }
-    const hasSpecs = !!status.artifactPaths?.specs?.existingOutputPaths?.length;
+    const expectedDeltaPaths = status.artifactPaths?.specs?.existingOutputPaths;
+    const hasSpecs = Array.isArray(expectedDeltaPaths) && expectedDeltaPaths.length>0;
     const sync = 'Sync Specs and Archive';
     const without = hasSpecs ? 'Archive Without Sync' : 'Archive Change';
     const chosen = await vscode.window.showWarningMessage('Archive OpenSpec change '+change+'?',{
@@ -109,10 +110,13 @@ async function open(context) {
     if (!chosen) return {canceled:true};
     const syncSpecs = chosen===sync;
     if (syncSpecs) {
-      const preview = await snapshotWorkspace(root,architecture,change);
-      if (preview.manifestError || (preview.architectureChanges?.includes(change) && !preview.previewApplied)) {
-        throw new Error(preview.manifestError || preview.diagnostics?.join('\n') || 'The proposed architecture is invalid.');
+      const latest = await adapter.getStatus(change);
+      const expected = latest.artifactPaths?.specs?.existingOutputPaths;
+      if (!Array.isArray(expected) || !expected.length || expected.some(file=>typeof file!=='string' || !path.isAbsolute(file))) {
+        throw new Error('OpenSpec did not report valid delta paths for Sync.');
       }
+      const preview = await snapshotWorkspace(root,architecture,change,{expectedDeltaPaths:expected,selectedOnly:true});
+      assertSyncPreview(preview);
     }
     const result = await adapter.archive(change,syncSpecs);
     const specs = syncSpecs ? result.specsUpdated ? ' Current specs updated.' : ' No current spec updates were reported.' : '';

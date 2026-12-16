@@ -61,3 +61,7 @@ The IDE webview hosts the composer alongside the architecture canvas in a right-
 ## Pin the API address and model
 
 The IDE host resolves and normalizes the effective API address when the user confirms it. The webview enables entry of a panel token after confirmation and carries the confirmed address with it in memory. All API actions check the address binding before contacting the server. An address mismatch clears the panel token and asks for confirmation again. Plan generation creates one inference session for the entire run, including model discovery.
+
+## Verify the selected change before syncing
+
+The IDE host takes the expected delta paths from the native status response. The workspace snapshot reads the current specs and only the selected change for Sync, recording file-specific failures. It reports incomplete input, composition errors, and a complete change without declarations independently. Archive Without Sync follows the existing confirmed native path.

@@ -124,6 +124,25 @@ The builder SHALL let the user launch the OpenSpec apply skill after native appl
 - **WHEN** the user confirms archiving with spec sync
 - **THEN** OpenSpec updates the current specs and moves the active change to the archive.
 
+### Requirement: Verify complete delta input before Sync
+
+Before Sync, the IDE SHALL verify that every selected delta reported by native OpenSpec status was read successfully. It SHALL distinguish incomplete input, composition errors, and complete input without declarations. The Archive Without Sync option and cancel action SHALL remain available.
+
+#### Scenario: An expected file cannot be read
+
+- **WHEN** a selected delta exceeds the read limit or cannot be opened
+- **THEN** the IDE reports the file and cause and blocks Sync.
+
+#### Scenario: A different change cannot be read
+
+- **WHEN** the selected change has readable deltas and another active change cannot be read
+- **THEN** the other change does not prevent verification of the selected change.
+
+```yaml architecture
+version: 1
+affects: [workspace-snapshot, ide-host, openspec-cli]
+```
+
 ### Requirement: Draft the complete OpenSpec plan
 
 For the spec-driven workflow, the builder SHALL draft missing native artifacts in dependency order and produce an architecture.md document when architecture guidance is enabled. It SHALL retain the existing artifacts as inputs and present the saved files for review before starting implementation.

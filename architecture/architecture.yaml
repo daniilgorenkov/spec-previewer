@@ -476,9 +476,12 @@ modules:
     origin: discovered
     evidence:
       - { path: extension/workspace-snapshot.cjs, startLine: 7, endLine: 40 }
-      - { path: extension/workspace-snapshot.cjs, startLine: 42, endLine: 83 }
+      - { path: extension/workspace-snapshot.cjs, startLine: 44, endLine: 110 }
       - { path: tests/workspace-files.test.mjs, startLine: 20, endLine: 34 }
-    specs: []
+    specs:
+      - format: openspec
+        path: openspec/changes/architecture-aware-prompt-builder/specs/architecture-aware-prompt-builder/spec.md
+        anchor: requirement-verify-complete-delta-input-before-sync
     implementation:
       - { path: extension/workspace-snapshot.cjs, kind: file }
   - id: architecture-adapter
