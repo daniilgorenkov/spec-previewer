@@ -72,6 +72,25 @@ The builder SHALL submit the composed prompt to a local vLLM endpoint when the u
 - **WHEN** the configured endpoint cannot generate a completion
 - **THEN** the builder shows the error and keeps completed plan files available to review.
 
+### Requirement: Bind the API token and pin the plan model
+
+The IDE SHALL display the normalized effective API address before accepting a panel token. Check Connection, Generate Plan, and API Apply SHALL reject a token whose confirmed address differs from the effective address and SHALL clear it in the panel. Each plan SHALL resolve its address and model once. The existing network scope and environment-token rules SHALL apply.
+
+#### Scenario: Settings change after confirmation
+
+- **WHEN** the effective API address changes after the user enters a panel token
+- **THEN** the panel clears the token and shows the new address for confirmation before an authorized request.
+
+#### Scenario: Settings change during plan generation
+
+- **WHEN** the effective settings change while a plan is drafting
+- **THEN** every model request in that plan uses the address and model resolved at the start.
+
+```yaml architecture
+version: 1
+affects: [vllm-client, ide-host, ide-webview, openspec-plan]
+```
+
 ### Requirement: Keep the composer beside the canvas
 
 The workspace SHALL open Prompt Builder in a right-hand sidebar alongside the architecture canvas by default. A bookmark control SHALL hide and reopen the sidebar while preserving the composer state.

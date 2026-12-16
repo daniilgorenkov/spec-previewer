@@ -9,7 +9,7 @@ const {relativePath,readWorkspaceFile,evidenceRange} = require('./workspace-file
 const {createOpenSpecAdapter,runOpenSpec} = require('./openspec-cli.cjs');
 const {createPromptTemplateStorage} = require('./prompt-template.cjs');
 const {createPromptBuilder} = require('./prompt-builder.cjs');
-const {checkConnection,generateArtifact} = require('./vllm-client.cjs');
+const {checkConnection,createInferenceSession,normalizeBaseUrl} = require('./vllm-client.cjs');
 const {resolveVllmSettings} = require('./vllm-settings.cjs');
 const {createArtifactStore} = require('./prompt-artifact.cjs');
 const {prepareApplySession} = require('./openspec-apply.cjs');
@@ -119,16 +119,20 @@ async function open(context) {
     return {change,message:'Archived '+change+' to openspec/changes/archive/'+result.archivedAs+'.'+specs};
   }
 
-  const generate = async (text,overrides,signal)=>generateArtifact(text,{...await modelSettings(overrides),signal});
   const prompt = createPromptBuilder({
     adapter,
-    draftPlan:createPlanDrafter(root,adapter,generate,architecture.composePrompt),
+    draftPlan:async args=>{
+      const generate = await createInferenceSession(await modelSettings(args.connection),args.signal);
+      args.signal.throwIfAborted();
+      return createPlanDrafter(root,adapter,generate,architecture.composePrompt)(args);
+    },
     templates:createPromptTemplateStorage(context.globalState,architecture.DEFAULT_ARCHITECTURE_TEMPLATE,architecture.MAX_PROMPT_INPUT),
     buildArchitectureContext:architecture.buildArchitectureContext,
     maxInput:architecture.MAX_PROMPT_INPUT,
     writeClipboard:text=>vscode.env.clipboard.writeText(text),
     artifacts,applyChange,archiveChange,openAgent,
     checkConnection:async overrides=>checkConnection(await modelSettings(overrides)),
+    resolveModelAddress:async overrides=>({baseUrl:normalizeBaseUrl((await modelSettings(overrides)).baseUrl)}),
   });
   const assets = vscode.Uri.joinPath(context.extensionUri,'webview');
   const panel = vscode.window.createWebviewPanel('specPreviewer','Spec Previewer · '+folder.name,vscode.ViewColumn.Active,{enableScripts:true,retainContextWhenHidden:true,localResourceRoots:[assets]});
@@ -189,7 +193,10 @@ async function open(context) {
           if (!disposed) void panel.webview.postMessage({type:'planProgress',requestId:message.requestId,...progress});
         });
       }
-      catch (error) { reply.error = error.message; }
+      catch (error) {
+        reply.error = error.message;
+        if (error.code==='VLLM_TOKEN_ADDRESS_CHANGED') reply.code = error.code;
+      }
       if (!disposed) {
         await panel.webview.postMessage(reply);
         if (['createChange','generatePlan','archiveChange'].includes(message.action)) await refresh();

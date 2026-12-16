@@ -57,3 +57,7 @@ The canvas keeps its hierarchy when OpenSpec moves a change to the archive. Modu
 ## Prompt Builder sidebar
 
 The IDE webview hosts the composer alongside the architecture canvas in a right-hand sidebar. It opens by default and a persistent bookmark toggles its visibility. Both views stay mounted while the sidebar is hidden so the canvas selection and composer state survive toggling. The provider selector and the selected API connection settings sit above the shared workspace.
+
+## Pin the API address and model
+
+The IDE host resolves and normalizes the effective API address when the user confirms it. The webview enables entry of a panel token after confirmation and carries the confirmed address with it in memory. All API actions check the address binding before contacting the server. An address mismatch clears the panel token and asks for confirmation again. Plan generation creates one inference session for the entire run, including model discovery.

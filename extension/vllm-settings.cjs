@@ -1,3 +1,4 @@
+const {normalizeBaseUrl} = require('./vllm-client.cjs');
 const {readWorkspaceFile} = require('./workspace-files.cjs');
 
 const assignments = /(?:^|\n)[ \t]*(?:export[ \t]+)?([\w.-]+)[ \t]*=[ \t]*(?:"((?:\\[\s\S]|[^"\\])*)"|'([^']*)'|`([^`]*)`|([^#\r\n]*))[ \t]*(?:#[^\r\n]*)?(?=\r?\n|$)/g;
@@ -30,19 +31,34 @@ async function resolveVllmSettings(root,defaults,overrides={}) {
   const token = rawToken?.trim() || undefined;
   const baseUrl = overrides?.baseUrl?.trim();
   const model = overrides?.model?.trim();
-  const settings = token ? {...defaults,token} : defaults;
-  if (baseUrl && model) return {...settings,baseUrl,model};
   let values;
-  try {
-    const {text} = await readWorkspaceFile(root,'.env');
-    values = parseWorkspaceVllmEnv(text);
-  } catch (error) {
-    if (error.code!=='ENOENT') throw error;
+  if (!baseUrl || !model) {
+    try {
+      const {text} = await readWorkspaceFile(root,'.env');
+      values = parseWorkspaceVllmEnv(text);
+    } catch (error) {
+      if (error.code!=='ENOENT') throw error;
+    }
   }
-  return {...settings,
+  const settings = {...defaults,
     baseUrl:baseUrl || values?.BASE_URL || defaults.baseUrl,
     model:model || values?.MODEL_NAME || defaults.model,
   };
+  if (token) {
+    const effective = normalizeBaseUrl(settings.baseUrl);
+    const confirmed = overrides?.tokenBaseUrl;
+    let bound;
+    if (typeof confirmed==='string' && confirmed.length<=2050) {
+      try { bound = normalizeBaseUrl(confirmed); } catch {}
+    }
+    if (effective!==bound) {
+      const error = new Error('Confirm the effective API address '+effective+' and re-enter the API token.');
+      error.code = 'VLLM_TOKEN_ADDRESS_CHANGED';
+      throw error;
+    }
+    settings.token = token;
+  }
+  return settings;
 }
 
 module.exports = {parseWorkspaceVllmEnv,resolveVllmSettings};

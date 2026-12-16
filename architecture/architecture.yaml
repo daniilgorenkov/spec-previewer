@@ -219,7 +219,7 @@ modules:
     description: Receives revisioned workspace snapshots and diagnostics, renders the workspace canvas alongside a collapsible Prompt Builder sidebar, and routes requests to the host.
     origin: discovered
     evidence:
-      - { path: src/ide-webview.tsx, startLine: 14, endLine: 110 }
+      - { path: src/ide-webview.tsx, startLine: 14, endLine: 127 }
       - { path: tests/ide-browser.mjs, startLine: 86, endLine: 128 }
     specs:
       - format: openspec
@@ -327,12 +327,15 @@ modules:
     description: Resolves model settings, checks advertised models, and sends composed prompts to a loopback or private-network vLLM endpoint.
     origin: discovered
     evidence:
-      - { path: extension/vllm-client.cjs, startLine: 1, endLine: 85 }
-      - { path: extension/vllm-settings.cjs, startLine: 3, endLine: 25 }
+      - { path: extension/vllm-client.cjs, startLine: 1, endLine: 124 }
+      - { path: extension/vllm-settings.cjs, startLine: 19, endLine: 61 }
     specs:
       - format: openspec
         path: openspec/changes/architecture-aware-prompt-builder/specs/architecture-aware-prompt-builder/spec.md
         anchor: requirement-generate-an-artifact-draft-with-local-vllm
+      - format: openspec
+        path: openspec/changes/architecture-aware-prompt-builder/specs/architecture-aware-prompt-builder/spec.md
+        anchor: requirement-bind-the-api-token-and-pin-the-plan-model
     implementation:
       - { path: extension/vllm-client.cjs, kind: file }
       - { path: extension/vllm-settings.cjs, kind: file }

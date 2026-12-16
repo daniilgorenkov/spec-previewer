@@ -101,3 +101,18 @@ test('bounds draft requests and disables thinking for a Qwen template',async()=>
     timeout:70000,signal,body:{max_tokens:3000,chat_template_kwargs:{enable_thinking:false}},
   });
 });
+
+test('discovers and pins a model and API address for every artifact in one session',async()=>{
+  let model = 'initial-model';
+  const exchange = vi.fn(async url=>url.pathname.endsWith('/models')
+    ? {data:[{id:model}]} : {choices:[{message:{content:'# Draft'}}]});
+  const settings = {baseUrl:'http://127.0.0.1:8000/v1',model:'',token:'panel-key'};
+  const generate = await client.createInferenceSession(settings,undefined,exchange);
+  await generate('proposal');
+  model = 'changed-model';
+  settings.baseUrl = 'http://127.0.0.2:8000/v1';
+  await generate('specs');
+  expect(exchange.mock.calls.map(([url])=>url.hostname)).toEqual(Array(3).fill('127.0.0.1'));
+  expect(exchange.mock.calls.slice(1).map(([,options])=>options.body.model)).toEqual(Array(2).fill('initial-model'));
+  expect(exchange.mock.calls.every(([,options])=>options.apiKey==='panel-key')).toBe(true);
+});

@@ -96,9 +96,19 @@ async function resolveInferenceTarget(settings,exchange=requestJson) {
 }
 
 async function generateArtifact(prompt,settings,exchange=requestJson) {
-  const {base,model,apiKey} = await resolveInferenceTarget(settings,exchange);
+  const generate = await createInferenceSession(settings,settings.signal,exchange);
+  return generate(prompt);
+}
+
+async function createInferenceSession(settings,signal,exchange=requestJson) {
+  const target = await resolveInferenceTarget({...settings,signal},exchange);
+  return prompt=>generateForTarget(prompt,target,signal,exchange);
+}
+
+async function generateForTarget(prompt,{base,model,apiKey},signal,exchange) {
+  signal?.throwIfAborted();
   const completion = await exchange(new URL('chat/completions',base),{
-    apiKey,timeout:70000,signal:settings.signal,
+    apiKey,timeout:70000,signal,
     body:{model,max_tokens:3000,
       ...(/qwen/i.test(model) ? {chat_template_kwargs:{enable_thinking:false}} : {}),
       messages:[
@@ -112,4 +122,4 @@ async function generateArtifact(prompt,settings,exchange=requestJson) {
   return {text,truncated:choice.finish_reason==='length'};
 }
 
-module.exports = {checkConnection,generateArtifact,resolveInferenceTarget};
+module.exports = {checkConnection,generateArtifact,resolveInferenceTarget,createInferenceSession,normalizeBaseUrl:value=>endpoint(value).href};

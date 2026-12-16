@@ -35,8 +35,9 @@ try{
   },architecture.DEFAULT_ARCHITECTURE_TEMPLATE,architecture.MAX_PROMPT_INPUT),
   buildArchitectureContext:architecture.buildArchitectureContext,
   maxInput:architecture.MAX_PROMPT_INPUT,writeClipboard:async text=>{clipboard=text;},
+  resolveModelAddress:async ()=>({baseUrl:'http://10.81.6.40:7002/v1/'}),
   checkConnection:async connection=>{
-   assert.deepEqual(connection,{baseUrl:'http://10.81.6.40:7002/v1',model:'fixture-model',token:'fixture-token'});
+   assert.deepEqual(connection,{baseUrl:'http://10.81.6.40:7002/v1',model:'fixture-model',token:'fixture-token',tokenBaseUrl:'http://10.81.6.40:7002/v1/'});
    return {models:['fixture-model'],model:'fixture-model',available:true,local:true};
   },
   draftPlan:async ({change,request,connection,signal,onProgress,onDraft})=>{
@@ -125,6 +126,8 @@ try{
  await page.getByText('API connection',{exact:true}).click();
  await page.getByLabel('Base URL').fill('http://10.81.6.40:7002/v1');
  await page.getByLabel('Model name').fill('fixture-model');
+ await page.getByRole('button',{name:'Confirm Address'}).click();
+ await page.getByText('Effective API address http://10.81.6.40:7002/v1/').waitFor();
  await page.getByLabel('API token').fill('fixture-token');
  await page.getByRole('button',{name:'Check Connection'}).click();
  await page.getByRole('status').filter({hasText:'Server reachable. Model fixture-model is available.'}).waitFor();

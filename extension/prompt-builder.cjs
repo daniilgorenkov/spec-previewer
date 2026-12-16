@@ -1,6 +1,6 @@
 const PLAN_TIMEOUT_MS = 120000;
 
-function createPromptBuilder({adapter,templates,buildArchitectureContext,maxInput,writeClipboard,checkConnection,artifacts,draftPlan,applyChange,archiveChange,openAgent,
+function createPromptBuilder({adapter,templates,buildArchitectureContext,maxInput,writeClipboard,checkConnection,artifacts,draftPlan,applyChange,archiveChange,openAgent,resolveModelAddress,
   planTimeout=PLAN_TIMEOUT_MS}) {
   let running;
 
@@ -60,6 +60,7 @@ function createPromptBuilder({adapter,templates,buildArchitectureContext,maxInpu
 
   return async function handle(message,snapshot,onProgress=()=>{}) {
     switch (message.action) {
+      case 'resolveModelAddress': return resolveModelAddress(message.connection);
       case 'checkConnection': return checkConnection(message.connection);
       case 'loadTemplate': return templates.read();
       case 'saveTemplate': return templates.save(message.template);

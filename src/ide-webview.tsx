@@ -31,6 +31,17 @@ function App() {
   useEffect(()=>{
     const receive = (event:MessageEvent)=>{
       const message = event.data;
+      if (message?.type==='promptResult' && message.code==='VLLM_TOKEN_ADDRESS_CHANGED') {
+        setConnection(previous=>({...previous,token:'',tokenBaseUrl:undefined}));
+      }
+      if (message?.type==='promptResult' && message.action==='resolveModelAddress' && message.requestId===connectionRequest.current) {
+        setChecking(false);
+        if (message.error) setConnectionResult({message:message.error,error:true});
+        else setConnection(previous=>{
+          const tokenBaseUrl = message.value.baseUrl;
+          return {...previous,tokenBaseUrl,token:previous.tokenBaseUrl===tokenBaseUrl?previous.token:''};
+        });
+      }
       if (message?.type==='promptResult' && message.action==='checkConnection' && message.requestId===connectionRequest.current) {
         setChecking(false);
         if (message.error) setConnectionResult({message:message.error,error:true});
@@ -75,6 +86,12 @@ function App() {
     </div>
     {provider==='api' && <VllmConnection connection={connection} checking={checking} result={connectionResult}
       onChange={value=>{setConnection(value);setConnectionResult(undefined);}}
+      onConfirm={()=>{
+        setChecking(true);
+        setConnectionResult(undefined);
+        const {baseUrl,model} = connection;
+        postPromptMessage({type:'prompt',action:'resolveModelAddress',requestId:--connectionRequest.current,connection:{baseUrl,model}});
+      }}
       onCheck={()=>{
         setChecking(true);
         setConnectionResult(undefined);
