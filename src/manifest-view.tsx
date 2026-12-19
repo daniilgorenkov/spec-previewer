@@ -1,12 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
-import { ReactFlow, Background, Controls, Handle, BaseEdge, MarkerType, Position, type Node, type Edge, type EdgeProps } from '@xyflow/react';
+import { ReactFlow, Background, Controls, MiniMap, Handle, BaseEdge, MarkerType, Position, type Node, type Edge, type EdgeProps, type ReactFlowInstance } from '@xyflow/react';
 import { arrangeSubsystem, NODE_WIDTH, NODE_HEIGHT, type Point } from './architecture-layout';
 import { routeArchitectureEdge, type CardBounds } from './architecture-routing';
 import { useArchitectureLayout } from './use-architecture-layout';
 import { NestedExplorer } from './nested-explorer';
 import type { Evidence, ArchitectureRelation } from './architecture-contract';
-import type { ManifestWorkspace } from './manifest-workspace';
+import { architectureNeighborhood, type ManifestWorkspace } from './manifest-workspace';
 import type { ProjectFiles } from './openspec';
 import type { SourceRef } from './graph';
 
@@ -96,14 +96,22 @@ export function ManifestView(props:Props) {
     module.name.toLowerCase().includes(search) || module.id.toLowerCase().includes(search),
   ) : [],[model,search]);
   const [showAllEdges,setShowAllEdges] = useState(false);
+  const [neighborhoodDepth,setNeighborhoodDepth] = useState<1|2>(1);
+  const [showMiniMap,setShowMiniMap] = useState(false);
+  const [subsystemLayout,setSubsystemLayout] = useState<'centered'|'layered'>('centered');
+  const graphViewport = useRef<ReactFlowInstance<Node,RoutedRelationship>|null>(null);
   const activeFocus = focus && model.modules.has(focus) ? focus : undefined;
   const scope = useMemo(()=>model.scope(activeFocus),[model,activeFocus]);
-  const {layout,error} = useArchitectureLayout(scope.layout);
-  const positions = useMemo(() => {
-    if (!layout || !activeFocus) return layout?.positions;
-    return arrangeSubsystem(activeFocus, scope.visible.map(module => module.id), layout.positions);
-  }, [layout, activeFocus, scope]);
   const parent = activeFocus ? model.modules.get(activeFocus) : undefined;
+  const layoutInput = useMemo(() => parent && subsystemLayout==='layered' ? {
+    nodes:[...scope.layout.nodes,{id:parent.id,kind:parent.origin==='proposed'?'pending' as const:'current' as const}],
+    edges:scope.layout.edges,
+  } : scope.layout,[scope,parent,subsystemLayout]);
+  const {layout,error} = useArchitectureLayout(layoutInput);
+  const positions = useMemo(() => {
+    if (!layout || !activeFocus || subsystemLayout==='layered') return layout?.positions;
+    return arrangeSubsystem(activeFocus, scope.visible.map(module => module.id), layout.positions);
+  }, [layout, activeFocus, scope, subsystemLayout]);
   const active = show ? scope.visibleChanges.filter(change=>!excluded.includes(change.id)) : [];
   const visibleChanges = useMemo(() => new Set(show
     ? scope.visibleChanges.filter(change=>!excluded.includes(change.id)).map(change=>change.canvasId)
@@ -118,6 +126,22 @@ export function ManifestView(props:Props) {
   const detail = selected ? model.modules.get(selected) : undefined;
   const changeDetail = active.find(change=>change.id===selectedChange);
   const relationships = model.relations.filter(relation=>edgeIds.includes(relation.id));
+  const selectedNode = detail && (detail.id===parent?.id || scope.visible.some(module=>module.id===detail.id))
+    ? detail.id : changeDetail?.canvasId;
+  const visibleChangeEdges = scope.changeEdges.filter(edge=>visibleChanges.has(edge.source));
+  const neighborhood = selectedNode && !showAllEdges ? architectureNeighborhood(
+    [...scope.edges,...visibleChangeEdges], selectedNode, neighborhoodDepth,
+  ) : undefined;
+  const selectedEndpoints = !showAllEdges && edgeIds.length ? new Set(scope.edges
+    .filter(edge=>edge.originals.some(relation=>edgeIds.includes(relation.id)))
+    .flatMap(edge=>[edge.source,edge.target])) : undefined;
+  const highlighted = neighborhood ?? (selectedEndpoints?.size ? selectedEndpoints : undefined);
+  function showEdge(edge:{source:string;target:string}) {
+    if (showAllEdges) return true;
+    if (!selectedNode || !neighborhood) return false;
+    return neighborhoodDepth===1 ? edge.source===selectedNode || edge.target===selectedNode :
+      neighborhood.has(edge.source) && neighborhood.has(edge.target);
+  }
   const names = (id:string) => model.modules.get(id)?.name ?? id;
   const enter = (id:string) => { setFocus(id); selectModule(id); };
   function locateModule(id:string) {
@@ -139,13 +163,14 @@ export function ManifestView(props:Props) {
   }
   function node(id:string,title:string,caption:string,kind:string,operations:string[] = []):Node {
     const outline = operations.includes('REMOVED')?'#e77d85':operations.includes('MODIFIED')?'#dca354':operations.includes('RENAMED')?'#c5a5ee':'#ad96ed';
-    return {id,type:"architecture",position:positions?.get(id) ?? {x:0,y:0},
-      data:{label:<div><small>{caption}</small>{title}{operations.length>0&&<small>{operations.join(' / ')}</small>}</div>},
-      className:'architecture-node architecture-'+kind,
+    return {id,type:"architecture",position:positions?.get(id) ?? {x:0,y:0},width:NODE_WIDTH,height:NODE_HEIGHT,
+      data:{label:<div className="architecture-card-content" title={title+' · '+caption}><small className="architecture-card-caption">{caption}</small><div className="architecture-card-title">{title}</div>{operations.length>0&&<small className="architecture-card-operations">{operations.join(' / ')}</small>}</div>},
+      className:'architecture-node architecture-'+kind+(highlighted && !highlighted.has(id)?' architecture-muted':''),
       selected:id===selected || id===changeDetail?.canvasId,
       style:{width:NODE_WIDTH,height:NODE_HEIGHT,borderColor:kind==='change'?'#dca354':kind==='pending'?'#ad96ed':kind==='parent'?'#aadfda':'#659acb',
         boxShadow:operations.length?'0 0 0 2px '+outline:undefined,
-        opacity:search&&!title.toLowerCase().includes(search)&&!id.toLowerCase().includes(search)?.35:1}};
+        opacity:highlighted && !highlighted.has(id) ? .28 :
+          search && !title.toLowerCase().includes(search) && !id.toLowerCase().includes(search) ? .35 : 1}};
   }
   const nodes = [...(parent ? [node(parent.id,parent.name,'Parent subsystem','parent')] : []),...scope.visible.map(module=>{
     const bindingCount = module.specs.length;
@@ -156,10 +181,9 @@ export function ManifestView(props:Props) {
       .flatMap(mapping=>mapping.impact.operations.map(operation=>operation.operation))))];
     return node(module.id,module.name,caption,module.origin==='proposed'?'pending':'current',operations);
   }),...active.map(change=>node(change.canvasId,change.title,'Specification change','change'))];
-  const selectedNode = detail?.id ?? changeDetail?.canvasId;
   const edgeGroups = new Map<string, {source:string; target:string; originals:ArchitectureRelation[]; kinds:Set<string>; change:boolean}>();
   for (const edge of scope.edges) {
-    if (!showAllEdges && edge.source!==selectedNode && edge.target!==selectedNode &&
+    if (!showEdge(edge) &&
         !edge.originals.some(relation=>edgeIds.includes(relation.id))) continue;
     const id = JSON.stringify([edge.source,edge.target]);
     const group = edgeGroups.get(id) ?? {source:edge.source,target:edge.target,originals:[],kinds:new Set<string>(),change:false};
@@ -167,8 +191,8 @@ export function ManifestView(props:Props) {
     group.kinds.add(edge.kind);
     edgeGroups.set(id,group);
   }
-  for (const edge of scope.changeEdges) {
-    if (!visibleChanges.has(edge.source) || (!showAllEdges && edge.source!==selectedNode && edge.target!==selectedNode)) continue;
+  for (const edge of visibleChangeEdges) {
+    if (!showEdge(edge)) continue;
     edgeGroups.set(edge.id,{source:edge.source,target:edge.target,originals:[],kinds:new Set([edge.kind]),change:true});
   }
   function reverseGroup(edge:{source:string;target:string;change:boolean}) {
@@ -205,6 +229,14 @@ export function ManifestView(props:Props) {
       <strong>Architecture</strong>
       <label><input type="checkbox" checked={show} onChange={event=>setShow(event.target.checked)}/> Show changes</label>
       <label><input type="checkbox" checked={showAllEdges} onChange={event=>setShowAllEdges(event.target.checked)}/> Show all relationships</label>
+      <label>Neighborhood <select aria-label="Neighborhood" value={neighborhoodDepth}
+        disabled={showAllEdges} onChange={event=>setNeighborhoodDepth(event.target.value==='2'?2:1)}>
+        <option value="1">Direct</option><option value="2">Two hops</option>
+      </select></label>
+      {parent && <label>Subsystem layout <select value={subsystemLayout}
+        onChange={event=>setSubsystemLayout(event.target.value==='layered'?'layered':'centered')}>
+        <option value="centered">Centered</option><option value="layered">Layered</option>
+      </select></label>}
       {selectedNode && <span className="architecture-legend" aria-label="Relationship direction">
         <i style={{background:incomingColor}}/> Incoming <i style={{background:outgoingColor}}/> Outgoing
       </span>}
@@ -214,6 +246,10 @@ export function ManifestView(props:Props) {
           if (event.key==='Escape') setQuery('');
         }}/>
       <button aria-expanded={inspector} onClick={()=>setInspector(value=>!value)}>{inspector?'Hide inspector':'Show inspector'}</button>
+      <button aria-pressed={showMiniMap} onClick={()=>setShowMiniMap(value=>!value)}>Minimap</button>
+      <button disabled={!layout || !highlighted?.size} onClick={()=>void graphViewport.current?.fitView({
+        nodes:nodes.filter(node=>highlighted?.has(node.id)),padding:.2,maxZoom:1,duration:180,
+      })}>Fit focus</button>
     </div>
     {search && <nav aria-label="Module search results" className="module-search-results">
       {matches.length ? matches.map(module=>{
@@ -238,7 +274,7 @@ export function ManifestView(props:Props) {
       <div className="nested-canvas">
         {error ? <p role="alert">{error}</p> : !layout ? <p>Arranging architecture…</p> :
           nodes.length===0 ? <p>No components in this view.</p> :
-          <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onPaneClick={clearSelection} fitView fitViewOptions={{padding:.15,maxZoom:1}} minZoom={.05}
+          <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onInit={instance=>{graphViewport.current=instance;}} onPaneClick={clearSelection} fitView fitViewOptions={{padding:.15,maxZoom:1}} minZoom={.05}
             nodesConnectable={false} nodesDraggable={false} zoomOnDoubleClick={false} colorMode="dark"
             onNodeClick={(_,target)=>{const change=active.find(item=>item.canvasId===target.id);if(change)selectChange(change.id);else selectModule(target.id);}}
             onNodeDoubleClick={(_,target)=>{if(model.children.get(target.id)?.length)enter(target.id);}}
@@ -246,7 +282,13 @@ export function ManifestView(props:Props) {
               const edge=edgeGroups.get(target.id);
               if(edge?.originals.length)selectRelations([...edge.originals,...reverseGroup(edge)?.originals ?? []]);
               else {const change=active.find(change=>change.canvasId===target.source);if(change)selectChange(change.id);}
-            }}><Background/><Controls showInteractive={false}/></ReactFlow>}
+            }}><Background/><Controls showInteractive={false}/>
+            {showMiniMap && <MiniMap ariaLabel="Architecture minimap" pannable zoomable
+              nodeColor={node=>node.style?.borderColor?.toString() ?? '#659acb'}
+              nodeStrokeColor={node=>node.selected?'#e7edf5':'transparent'}
+              nodeStrokeWidth={3} nodeBorderRadius={5} maskColor="rgba(16, 21, 30, .65)" maskStrokeColor="#82b5e5"
+              className="architecture-minimap"/>}
+          </ReactFlow>}
       </div>
       {inspector && <aside className="nested-inspector">
         {detail ? <>

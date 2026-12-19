@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { parseArchitecture } from '../src/architecture-contract';
 import { adaptArchitecture } from '../src/architecture-adapter';
-import { buildManifestWorkspace } from '../src/manifest-workspace';
+import { architectureNeighborhood, buildManifestWorkspace } from '../src/manifest-workspace';
 
 const contract = parseArchitecture(`
 version: 1
@@ -67,4 +67,17 @@ test('maps active deltas through bound current paths and retains unmapped change
   expect(workspace.scope().changeEdges.map(edge=>edge.target)).toEqual(['a','a']);
   expect(workspace.scope('a').changeEdges.map(edge=>edge.target)).toEqual(['child','child']);
   expect(workspace.modules.has('new')).toBe(false);
+});
+
+test('focus traverses explicit relationships in both directions for at most two hops',()=>{
+  const edges = [
+    {source:'b',target:'a'}, {source:'b',target:'c'},
+    {source:'a',target:'d'}, {source:'e',target:'d'},
+    {source:'c',target:'f'}, {source:'d',target:'a'},
+    {source:'unrelated',target:'elsewhere'},
+  ];
+  expect([...architectureNeighborhood(edges,'a',1)].sort()).toEqual(['a','b','d']);
+  expect([...architectureNeighborhood(edges,'a',2)].sort()).toEqual(['a','b','c','d','e']);
+  expect([...architectureNeighborhood(edges,'isolated',2)]).toEqual(['isolated']);
+  expect(edges).toHaveLength(7);
 });

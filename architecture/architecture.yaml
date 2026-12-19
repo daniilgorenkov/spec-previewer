@@ -163,7 +163,7 @@ modules:
     evidence:
       - { path: src/nested-explorer.tsx, startLine: 8, endLine: 44 }
       - { path: src/main.tsx, startLine: 153, endLine: 158 }
-      - { path: src/manifest-view.tsx, startLine: 189, endLine: 191 }
+      - { path: src/manifest-view.tsx, startLine: 213, endLine: 215 }
       - { path: tests/browser.mjs, startLine: 83, endLine: 100 }
     specs:
       - format: markdown
@@ -380,13 +380,15 @@ modules:
   - id: architecture-canvas
     name: IDE architecture canvas
     parentId: ide-webview
-    description: Displays architecture hierarchy, typed relationships, bound specifications and change overlays and navigates to nested module matches. Preserves the OpenSpec-only canvas for fallback workspaces.
+    description: Displays architecture hierarchy, typed relationships, bound specifications and change overlays; supports focused neighborhoods, a minimap, subsystem layout choices, and nested module search. Preserves the OpenSpec-only canvas for fallback workspaces.
     origin: discovered
     evidence:
-      - { path: src/manifest-view.tsx, startLine: 39, endLine: 187 }
-      - { path: src/manifest-view.tsx, startLine: 203, endLine: 293 }
+      - { path: src/manifest-view.tsx, startLine: 39, endLine: 211 }
+      - { path: src/manifest-view.tsx, startLine: 227, endLine: 335 }
       - { path: src/architecture-view.tsx, startLine: 11, endLine: 45 }
       - { path: tests/ide-browser.mjs, startLine: 174, endLine: 249 }
+      - { path: tests/ide-browser.mjs, startLine: 267, endLine: 291 }
+      - { path: tests/ide-browser.mjs, startLine: 363, endLine: 371 }
     specs:
       - format: openspec
         path: openspec/changes/architecture-aware-prompt-builder/specs/architecture-aware-prompt-builder/spec.md
@@ -491,10 +493,12 @@ modules:
   - id: manifest-workspace
     name: Manifest workspace model
     parentId: architecture-canvas
-    description: Composes the manifest graph, binding results, coverage, OpenSpec changes, and scoped layout input.
+    description: Composes the manifest graph, binding results, coverage, OpenSpec changes, and scoped layout input; computes a view-only explicit relationship neighborhood.
     origin: discovered
     evidence:
       - { path: src/manifest-workspace.ts, startLine: 13, endLine: 48 }
+      - { path: src/manifest-workspace.ts, startLine: 51, endLine: 69 }
+      - { path: tests/manifest-workspace.test.ts, startLine: 72, endLine: 83 }
     specs: []
     implementation:
       - { path: src/manifest-workspace.ts, kind: file }
@@ -719,7 +723,7 @@ relations:
     origin: discovered
     evidence:
       - { path: src/architecture-view.tsx, startLine: 34, endLine: 35 }
-      - { path: src/manifest-view.tsx, startLine: 189, endLine: 191 }
+      - { path: src/manifest-view.tsx, startLine: 213, endLine: 215 }
   - id: nested-explorer-to-openspec-project
     source: nested-explorer
     target: openspec-project
@@ -790,7 +794,7 @@ relations:
     evidence:
       - { path: src/architecture-view.tsx, startLine: 19, endLine: 23 }
       - { path: src/manifest-view.tsx, startLine: 53, endLine: 73 }
-      - { path: src/manifest-view.tsx, startLine: 94, endLine: 101 }
+      - { path: src/manifest-view.tsx, startLine: 94, endLine: 110 }
       - { path: src/use-architecture-layout.ts, startLine: 4, endLine: 13 }
   - id: ide-host-to-workspace-snapshot
     source: ide-host
@@ -841,7 +845,8 @@ relations:
     description: Project the selected scope for canvas and inspector rendering.
     origin: discovered
     evidence:
-      - { path: src/manifest-view.tsx, startLine: 83, endLine: 102 }
+      - { path: src/manifest-view.tsx, startLine: 83, endLine: 111 }
+      - { path: src/manifest-view.tsx, startLine: 129, endLine: 144 }
   - id: manifest-workspace-to-architecture-adapter
     source: manifest-workspace
     target: architecture-adapter
