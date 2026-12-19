@@ -55,3 +55,9 @@ In VS Code, choose **Architecture view** to preview a change that contains a dec
 Use **Prompt Builder** in the extension to prepare an artifact prompt for a coding agent. It combines the selected change and artifact’s original OpenSpec instructions with your request. Architecture guidance uses the applied graph even while the workspace canvas previews a proposal. It includes stable module IDs, containment, explicit relationships, and specification bindings. The prompt also explains the declaration fields and supported relationship types from Architecture Contract v1.
 
 You can turn the architecture guidance off, edit it for one prompt, or save your template locally. See the [extension workflow](../extension/README.md#prompt-builder) for CLI setup and clipboard use.
+
+## Navigate large graphs
+
+Select a module or visible change to emphasize its explicit relationships. **Neighborhood** defaults to **Direct** and can expand to **Two hops**. Unrelated cards are dimmed, not hidden; their positions and click targets are preserved. **Show all relationships** restores the full graph. Neighborhood traversal works in either direction and indicates structural proximity, not verified change impact. Hidden changes do not participate.
+
+Use **Fit focus** to frame the highlighted neighborhood without moving cards, or the canvas fit control to return to the overview. **Minimap** opens or closes a compact map of the current canvas; pan or zoom it to navigate. Inside a subsystem, **Subsystem layout** switches between the original centered-parent view and a layered dependency layout including the parent. These controls do not edit specifications or architecture records.
