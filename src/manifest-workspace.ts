@@ -47,3 +47,23 @@ export function buildManifestWorkspace(contract:ArchitectureContract, documents:
   return {...architecture, specifications, coverage, unresolved, changes, scope, diagnostic};
 }
 export type ManifestWorkspace = ReturnType<typeof buildManifestWorkspace>;
+
+/** Neighborhood membership is a view-only traversal of explicit, visible edges.
+ *  Direction is retained by the original edges when rendered; it does not
+ *  indicate that a module will be affected by changing its neighbor. */
+export function architectureNeighborhood(
+  edges: readonly {source:string;target:string}[], seed:string, depth:1|2,
+): Set<string> {
+  const visited = new Set([seed]);
+  let frontier = new Set([seed]);
+  for (let hop=0; hop<depth; hop++) {
+    const next = new Set<string>();
+    for (const {source,target} of edges) {
+      if (frontier.has(source) && !visited.has(target)) next.add(target);
+      if (frontier.has(target) && !visited.has(source)) next.add(source);
+    }
+    next.forEach(id=>visited.add(id));
+    frontier = next;
+  }
+  return visited;
+}

@@ -264,6 +264,31 @@ try {
  assert.ok(await canvasEdges.count()<totalEdges);
  assert.ok(await canvasEdges.evaluateAll(edges=>edges.every(edge=>edge.getAttribute('aria-label')?.includes('Markdown parser'))));
  await page.waitForFunction(()=>document.querySelectorAll('.react-flow__edge-path').length===document.querySelectorAll('.react-flow__edge').length);
+ const directEdges=await canvasEdges.count();
+ const focusCoordinates=await node('markdown-parser').evaluate(el=>el.style.transform);
+ const muted=page.locator('.react-flow__node.architecture-muted');
+ assert.ok(await muted.count()>0,'Direct focus dims unrelated cards');
+ await page.getByLabel('Neighborhood').selectOption('2');
+ await page.waitForFunction(count=>document.querySelectorAll('.react-flow__edge').length>count,directEdges);
+ assert.equal(await node('markdown-parser').evaluate(el=>el.style.transform),focusCoordinates);
+ await page.getByLabel('Show all relationships').check();
+ await page.waitForFunction(()=>document.querySelectorAll('.react-flow__node.architecture-muted').length===0);
+ assert.ok(await page.getByLabel('Neighborhood').isDisabled());
+ await page.getByLabel('Show all relationships').uncheck();
+ await page.getByLabel('Neighborhood').selectOption('1');
+ await page.getByRole('button',{name:'Minimap',exact:true}).click();
+ await page.locator('.react-flow__minimap').waitFor();
+ await page.locator('.react-flow__minimap-node').first().waitFor();
+ assert.equal(await page.locator('.react-flow__minimap-node').count(),await page.locator('.react-flow__node').count());
+ const transform=()=>page.locator('.react-flow__viewport').evaluate(el=>el.style.transform);
+ const beforeFocus=await transform();
+ await page.getByRole('button',{name:'Fit focus',exact:true}).click();
+ await page.waitForFunction(previous=>document.querySelector('.react-flow__viewport').style.transform!==previous,beforeFocus);
+ await page.waitForTimeout(250);
+ await save('21-architecture-minimap');
+ await page.getByRole('button',{name:'Minimap',exact:true}).click();
+ await page.locator('.react-flow__minimap').waitFor({state:'detached'});
+ await page.locator('.react-flow__controls-fitview').click();
  assert.equal(await page.locator('.react-flow__edge-text').count(),0);
  const incomingPath=canvasEdges.filter({has:page.locator('title').filter({hasText:'OpenSpec project model to Markdown parser'})}).locator('.react-flow__edge-path');
  assert.equal(await incomingPath.evaluate(path=>path.style.stroke),'rgb(246, 179, 107)');
@@ -336,6 +361,14 @@ try {
  assert.notEqual(await reciprocal.getAttribute('marker-start'),await reciprocal.getAttribute('marker-end'));
 
  await save('20-subsystem-overview');
+ await page.getByLabel('Subsystem layout').selectOption('layered');
+ await node('ide-host').getByText('Parent subsystem').waitFor();
+ await inspector.getByRole('heading',{name:'VS Code workspace host',exact:true}).waitFor();
+ await page.waitForFunction(()=>document.querySelectorAll('.react-flow__node').length>1);
+ await twoWay.waitFor();
+ await save('22-layered-subsystem');
+ await page.getByLabel('Subsystem layout').selectOption('centered');
+ await node('ide-host').getByText('Parent subsystem').waitFor();
 
  await page.evaluate(()=>{window.snapshot={revision:4,files:{},contract:{version:1,relations:[],modules:[
   {id:'root',name:'Architecture only',origin:'declared',specs:[],implementation:[],evidence:[]},
