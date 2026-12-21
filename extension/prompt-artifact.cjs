@@ -1,7 +1,6 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const {constants} = require('node:fs');
-const {readWorkspaceFile,resolveWorkspacePath} = require('./workspace-files.cjs');
+const {readWorkspaceFile,resolveWorkspacePath,writeNewWorkspaceFile} = require('./workspace-files.cjs');
 
 const changeId = /^(?!archive$)[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
 const capabilityPath = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/;
@@ -49,21 +48,11 @@ function createArtifactStore(root) {
         catch (error) { if (error.code!=='EEXIST') throw error; }
         await resolveWorkspacePath(root,dir,'directory');
       }
-      const location = path.join(root,relative);
-      const flags = constants.O_NOFOLLOW | constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL;
-      let handle;
-      try { handle = await fs.open(location,flags); }
+      try { await writeNewWorkspaceFile(root,relative,text); }
       catch (error) {
         if (error.code==='EEXIST') throw new Error('A file already exists at '+relative+'. Refresh Files to review it.');
         throw error;
       }
-      try { await handle.writeFile(text,'utf8'); }
-      catch (error) {
-        const written = await handle.stat();
-        const current = await fs.lstat(location).catch(()=>null);
-        if (current?.ino===written.ino && current.dev===written.dev) await fs.unlink(location);
-        throw error;
-      } finally { await handle.close(); }
       return draft;
     },
 

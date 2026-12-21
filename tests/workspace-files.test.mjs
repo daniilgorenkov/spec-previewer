@@ -1,12 +1,12 @@
 import { afterEach, expect, test } from 'vitest';
-import { mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import * as architecture from '../src/architecture-host';
 
 const require = createRequire(import.meta.url);
-const {readWorkspaceFile,evidenceRange} = require('../extension/workspace-files.cjs');
+const {readWorkspaceFile,writeNewWorkspaceFile,evidenceRange} = require('../extension/workspace-files.cjs');
 const {snapshotWorkspace} = require('../extension/workspace-snapshot.cjs');
 const roots = [];
 async function workspace() {
@@ -75,4 +75,24 @@ test('rejects traversal, directory symlinks, and oversize files',async()=>{
   await expect(readWorkspaceFile(root,'large.md')).rejects.toThrow('size limit');
   expect(evidenceRange('a\r\nb\r\n',2,2)).toEqual({start:3,end:6});
   expect(()=>evidenceRange('a\n',2,2)).toThrow('outside');
+});
+
+test('creates a new manifest exclusively inside the workspace',async()=>{
+  const root = await workspace();
+  const relative = 'architecture/architecture.yaml';
+  await mkdir(join(root,'architecture'));
+  const candidates = [valid,'replacement'];
+  const attempts = await Promise.allSettled(candidates.map(text=>writeNewWorkspaceFile(root,relative,text)));
+  expect(attempts.filter(result=>result.status==='fulfilled')).toHaveLength(1);
+  expect(attempts.find(result=>result.status==='rejected').reason).toMatchObject({code:'EEXIST'});
+  const contents = await readFile(join(root,relative),'utf8');
+  expect(contents).toBe(candidates[attempts.findIndex(result=>result.status==='fulfilled')]);
+  await expect(writeNewWorkspaceFile(root,relative,'overwrite')).rejects.toMatchObject({code:'EEXIST'});
+  expect(await readFile(join(root,relative),'utf8')).toBe(contents);
+
+  const aliased = await workspace();
+  const outside = await workspace();
+  await symlink(outside,join(aliased,'architecture'),'dir');
+  await expect(writeNewWorkspaceFile(aliased,relative,valid)).rejects.toThrow('Symbolic links');
+  await expect(readFile(join(outside,'architecture.yaml'),'utf8')).rejects.toMatchObject({code:'ENOENT'});
 });

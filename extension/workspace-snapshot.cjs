@@ -82,4 +82,4 @@ async function snapshotWorkspace(root, {parseArchitecture,readSpecArchitecture,c
 
   return {contract,currentContract,documents,files,sources,evidence,diagnostics,architectureChanges,previewChange,previewApplied};
 }
-module.exports = {snapshotWorkspace};
+module.exports = {manifestPath,snapshotWorkspace};

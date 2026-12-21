@@ -8,6 +8,8 @@ Evidence records support the reported relationship at the cited code locations. 
 
 ## Local workflow
 
+For a project with no current architecture, choose **Create Architecture** on the workspace canvas. Spec Previewer opens a starter `architecture/architecture.yaml` with empty module and relationship lists. Add the project's modules and explicit relationships, then save the file to refresh the canvas.
+
 Open the repository folder in a trusted VS Code or VSCodium workspace and run **Spec Previewer: Open Workspace**. Select a module to inspect its bindings and choose **Open subsystem** to enter it. **Find module** searches names and stable IDs at every depth. Selecting a result opens its parent scope and highlights its block. Select a typed edge to inspect the original endpoints and provenance. Use **Read evidence** to load an excerpt on demand, or **Open evidence in editor** to reveal the cited range.
 
 A valid manifest works without an OpenSpec folder. Without a manifest or applied declarations, the older OpenSpec canvas remains available. A malformed manifest displays the validation error. Use the root coverage view to find missing or unresolved bindings. Supported Markdown anchors are heading slugs without a leading hash. OpenSpec drill-down uses supported files within the workspace's top-level `openspec/` folder.

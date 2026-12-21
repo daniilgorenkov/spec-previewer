@@ -83,7 +83,7 @@ The workspace SHALL open Prompt Builder in a right-hand sidebar alongside the ar
 
 ### Requirement: Save and review generated plan artifacts
 
-The builder SHALL save each completed draft inside the active change and allow users to preview or open it in the editor. It SHALL preserve an existing file at the target path and leave Git staging and commit decisions to the user.
+The builder SHALL save each completed draft inside the active change and allow users to preview or open it in the editor. Ordinary draft generation SHALL preserve any existing file at the target path. The builder SHALL leave Git staging and commit decisions to the user.
 
 #### Scenario: Review drafts on disk
 
@@ -104,6 +104,26 @@ The builder SHALL let the user launch the OpenSpec apply skill after native appl
 
 - **WHEN** the user confirms archiving with spec sync
 - **THEN** OpenSpec updates the current specs and moves the active change to the archive.
+
+### Requirement: Remove an OpenSpec change
+
+The Prompt Builder SHALL offer a trash control for the selected active OpenSpec change.
+
+#### Scenario: Confirm removal
+
+- **WHEN** the user confirms moving the named change to Trash
+- **THEN** the host moves only that change folder to the system Trash and refreshes the change selector, draft preview, and architecture canvas
+- **AND** the current specs and archived changes remain intact.
+
+#### Scenario: Cancel removal or Trash is unavailable
+
+- **WHEN** the user cancels or the system Trash cannot accept the folder
+- **THEN** the active change remains available and the host reports any failure.
+
+```yaml architecture
+version: 1
+affects: [ide-host, prompt-builder, workspace-files]
+```
 
 ### Requirement: Draft the complete OpenSpec plan
 
@@ -138,15 +158,40 @@ The IDE workspace SHALL offer Codex, Claude Code, OpenCode, and API in one provi
 #### Scenario: Draft a plan with a coding CLI
 
 - **WHEN** the user drafts a plan with Codex, Claude Code, or OpenCode selected for a valid change
-- **THEN** the host opens the selected installed CLI in the workspace with no initial prompt
-- **AND** the copied task directs the CLI to read the change brief if present and draft the missing artifacts using native OpenSpec instructions
+- **THEN** the host opens the selected installed CLI in the workspace
+- **AND** the task directs the CLI to read the change brief if present and draft the missing artifacts using native OpenSpec instructions
 - **AND** the task includes the typed request when supplied and the architecture template when enabled
 - **AND** the user can load the resulting files using **Refresh Plan Files**.
 
-#### Scenario: Apply a reviewed change
+#### Scenario: Start Codex with the drafting task
 
-- **WHEN** the user applies a change and native OpenSpec instructions report that it is ready
-- **THEN** a selected coding CLI receives a task through the clipboard for manual submission, or API uses the configured local model in the OpenCode apply session
+- **WHEN** the user selects Codex and clicks **Draft Plan**
+- **THEN** Codex receives the full task as its initial prompt
+- **AND** the host copies the task for manual submission if it exceeds the platform's argument limits or includes data that cannot be passed as an argument.
+
+#### Scenario: Draft with Claude Code or OpenCode
+
+- **WHEN** the user selects Claude Code or OpenCode and clicks **Draft Plan**
+- **THEN** the host copies the task for manual submission in the terminal.
+
+#### Scenario: Regenerate an existing plan with a coding CLI
+
+- **WHEN** a user selects a change with existing plan files, chooses a coding CLI, and clicks **Regenerate Plan**
+- **THEN** the builder asks the selected CLI to revise those files in the same change, including artifacts that OpenSpec marks as done
+- **AND** the task incorporates the optional updated request and architecture instructions, preserves the original brief and completed task records, and stops at review
+- **AND** the user can load the revised files using **Refresh Plan Files**.
+
+#### Scenario: Apply a reviewed change with Codex
+
+- **WHEN** the user applies a change with Codex selected and native OpenSpec instructions report that it is ready
+- **THEN** Codex receives the apply task as its initial prompt, including the selected change ID and its native OpenSpec apply command
+- **AND** the host copies the task for manual submission if it cannot be passed as an argument
+- **AND** the workflow leaves archival and committing to the user.
+
+#### Scenario: Apply a reviewed change with another provider
+
+- **WHEN** the user applies a ready change with Claude Code, OpenCode, or API selected
+- **THEN** the host copies the task for Claude Code or OpenCode, or starts the API-backed OpenCode session with the configured model
 - **AND** the workflow leaves archival and committing to the user.
 
 #### Scenario: Apply a change that is not ready

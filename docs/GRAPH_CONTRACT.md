@@ -1,7 +1,8 @@
-# Unified Spec Graph v1 (proposed)
+# Unified Spec Graph v1
 
-## Repository audit
-Audited main and feat/markdown-graph-mvp at 05761fe1fe9e88daaeb94fb56b5f04d1b6eb1732. Main contains product documentation but no application. The feature branch already implements Markdown AST parsing (src/parser.ts), OpenSpec overview and scoped views (src/openspec.ts), React Flow/ELK layout (src/layout.ts), in-memory Markdown editing (src/editor.ts), and browser UI (src/main.tsx). Vitest parser/adapter/editor tests and Playwright CI exist; execution not verified in this audit. Preserve this code and integrate the feature branch through a reviewed PR before implementation. Update AGENTS.md's browser-only restriction when IDE integration is approved. No new UI stack is needed.
+## Implementation
+
+The Markdown parser in `src/parser.ts` provides source spans and explicit references. The OpenSpec model in `src/openspec.ts` and adapter in `src/unified-adapter.ts` organize files into the unified graph in `src/graph.ts`. The IDE Webview uses that graph for its OpenSpec architecture view and Nested Explorer. The manifest architecture view uses the same explorer for bound OpenSpec requirements.
 
 ## Contract
 Language-neutral semantics; TypeScript sketch:
@@ -53,12 +54,9 @@ The full graph is canonical; a view is a derived projection of focus node and it
 ## OpenSpec mapping
 Map project, capability -> module, requirement, scenario, artifact, change and delta from explicit document structure. Preserve generic headings when not semantically typed. Existing hierarchy and document links can be reused. Delta affects edges need source evidence from delta file; keep pending changes separate from current requirements. Extract scenario clauses from explicit markers; preserve order and original text, including ambiguous/unrecognized lines. Rule nodes only for explicit normative statements with exact evidence; conservative classification, otherwise unspecified or retain text in parent. No LLM required. Do not infer dependencies from similar names or prose. Adapter-specific operations and scopes live in metadata.
 
-## Migration
-1. Review/integrate existing feature branch, verify current tests/build/browser checks.
-2. Introduce canonical graph types and a compatibility converter from Section/Relation/Spec; add heading-inclusive ranges and explicit link evidence at parser stage. Keep legacy body offsets for editor until migrated.
-3. Flatten scoped OpenSpec views into one canonical graph with unique containment, preserving current vs delta identities and cross-file links. Derive overview and nested views without duplicate canonical nodes.
-4. Implement registration fixture (successful registration, duplicate email, invalid input, explicit constraints and missing behavior). Add pure projection functions and details panel. Keep existing browser as development harness; disable editing in pilot extension, not necessarily in browser harness.
-5. Introduce VS Code workspace bridge, read-only reveal and file watch; package VSIX.
+## IDE integration
+
+The Extension Host supplies trusted local workspace snapshots and handles editor reveal for the active snapshot revision. The Webview derives overview and nested views from the graph and shows direct source in the inspector. Workspace refresh preserves surviving graph identities.
 
 ## Acceptance tests
 - Unique IDs, valid root/parent chain and edges; cycle rejection; cross-file namespacing.
@@ -68,7 +66,8 @@ Map project, capability -> module, requirement, scenario, artifact, change and d
 - Explicit rule vs unknown behavior; GIVEN/WHEN/THEN/AND preserved; no inferred permissions from outcomes.
 - Unresolved links and malformed data produce diagnostics; current and proposed requirements remain separate.
 - Projection does not mutate canonical graph; cross-view edges retain evidence.
-- Existing parser/editor/browser regression suite passes after migration.
+- Parser, adapter, and IDE Webview regression suites cover the contract.
 
 ## Scope
-This document proposes the contract; no runtime changes or tests executed in this PR. Issue #4 implements the adapter and registration fixture after review.
+
+The contract governs the specification graph and its IDE projections. The [Architecture Contract](ARCHITECTURE_CONTRACT.md) governs declared architecture modules and relationships.

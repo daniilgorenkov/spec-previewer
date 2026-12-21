@@ -16,7 +16,7 @@ declare function acquireVsCodeApi(): {postMessage(message:unknown):void};
 const vscode = acquireVsCodeApi();
 const postPromptMessage = (message:unknown)=>vscode.postMessage(message);
 const providers = {codex:'Codex',claude:'Claude Code',opencode:'OpenCode',api:'API'} as const;
-type Snapshot = {revision:number; files?:ProjectFiles; contract?:ArchitectureContract; documents?:Record<string,BoundDocument>; diagnostics?:string[]; manifestError?:string; architectureChanges?:string[]; previewChange?:string; previewApplied?:boolean};
+type Snapshot = {revision:number; files?:ProjectFiles; contract?:ArchitectureContract; documents?:Record<string,BoundDocument>; diagnostics?:string[]; manifestError?:string; architectureChanges?:string[]; previewChange?:string; previewApplied?:boolean; canCreateArchitecture?:boolean};
 
 function App() {
   const [showPrompt,setShowPrompt] = useState(true);
@@ -27,6 +27,7 @@ function App() {
   const connectionRequest = useRef(0);
   const [snapshot,setSnapshot] = useState<Snapshot>();
   const [error,setError] = useState('');
+  const [creatingArchitecture,setCreatingArchitecture] = useState(false);
   const [evidence,setEvidence] = useState<Record<string,EvidenceReply & {revision:number}>>({});
   useEffect(()=>{
     const receive = (event:MessageEvent)=>{
@@ -46,6 +47,10 @@ function App() {
       }
       if (message?.type==='snapshot') {setSnapshot(message);setEvidence({});setError('');}
       if (message?.type==='error') setError(message.message);
+      if (message?.type==='createArchitectureResult') {
+        setCreatingArchitecture(false);
+        if (message.error) setError(message.error);
+      }
       if (message?.type==='evidence') setEvidence(previous=>({...previous,[message.key]:message}));
     };
     window.addEventListener('message',receive);
@@ -82,6 +87,14 @@ function App() {
       }}/>}
     <div className="ide-workbench">
       <section className="ide-canvas" aria-label="Architecture workspace">
+        {snapshot?.canCreateArchitecture && <div className="architecture-toolbar">
+          <button type="button" className="primary" disabled={creatingArchitecture} onClick={()=>{
+            setCreatingArchitecture(true);
+            setError('');
+            send('createArchitecture');
+          }}>{creatingArchitecture?'Creating Architecture…':'Create Architecture'}</button>
+          <span>Start with a local manifest for this project.</span>
+        </div>}
         {!!snapshot?.architectureChanges?.length && <div className="architecture-toolbar">
           <label>Architecture view <select value={snapshot.previewChange ?? ''}
             onChange={event=>send('previewArchitecture',{change:event.target.value})}>
@@ -96,6 +109,7 @@ function App() {
           onEvidence={(ref:Evidence)=>send('evidence',{ref,key:evidenceKey(ref)})} onRevealEvidence={source=>send('revealEvidence',{source})}
           evidence={currentEvidence}/> : snapshot?.files && Object.keys(snapshot.files).length ?
           <ArchitectureView files={snapshot.files} onReveal={source=>reveal({...source,path:'openspec/'+source.path})}/> :
+          snapshot?.canCreateArchitecture ? null :
           <p className="warning">{snapshot?'No architecture manifest or supported OpenSpec files found.':'Reading workspace…'}</p>}
       </section>
       <aside className="prompt-sidebar" id="prompt-sidebar" hidden={!showPrompt}>

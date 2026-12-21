@@ -3,13 +3,23 @@ import {chromium} from 'playwright';
 import {readFile,mkdir} from 'node:fs/promises';
 const js=await readFile('extension/webview/app.js','utf8');
 const css=await readFile('extension/webview/style.css','utf8');
+const registrationPath='specs/registration/spec.md';
+const scenarioTitle='Scenario: Duplicate email';
+const scenarioRule='The system SHALL NOT create a second account for the existing email.';
+const fixture=await readFile('examples/openspec/'+registrationPath,'utf8');
+const registration=fixture.replace('### Requirement: Validate password',scenarioRule+'\n\n### Requirement: Validate password').replaceAll('\n','\r\n');
+const deltaPath='changes/improve/specs/b/spec.md';
+const modifiedStore='### Requirement: Store\n\nThe system SHALL store records.\n';
 const files={
  'specs/a/spec.md':'# A\n\n### Requirement: Search\n\nSee [B](../b/spec.md).\n',
  'specs/b/spec.md':'# B\n\n### Requirement: Store\n\nSee [C](../c/spec.md).\n',
  'specs/c/spec.md':'# C\n',
  'specs/isolated/spec.md':'# Isolated\n',
- 'changes/improve/specs/b/spec.md':'## MODIFIED Requirements\n\n### Requirement: Store\n\nThe system SHALL store records.\n',
+ [registrationPath]:registration,
+ [deltaPath]:'## MODIFIED Requirements\n\n'+modifiedStore,
  'changes/improve/specs/new/spec.md':'## ADDED Requirements\n\n### Requirement: Export\n',
+ 'changes/improve/tasks.md':'## 1. Tasks\n\n- [x] 1.1 Complete one task\n- [ ] 1.2 Complete another task\n',
+ 'changes/archive/2026-01-01-retired/specs/old/spec.md':'## ADDED Requirements\n\n### Requirement: Archived only\n',
 };
 const {default:architecture}=await import('../extension/generated/architecture-contract.cjs');
 const {default:{createPromptBuilder}}=await import('../extension/prompt-builder.cjs');
@@ -20,10 +30,12 @@ try{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const state=new Map();
  let clipboard='';
- const filesSaved=[];
+ const originalPlan={path:'openspec/changes/improve/proposal.md',text:'# vLLM proposal'};
+ const filesSaved=[originalPlan,{path:'openspec/changes/discard/proposal.md',text:'# Discarded draft'}];
+ let removeRequests=0;
  const prompt=createPromptBuilder({
   adapter:{
-   listChanges:async()=>['improve'],
+   listChanges:async()=>['improve','discard'],
    getStatus:async change=>{assert.equal(change,'improve');},
    createChange:async (change,request)=>{
     assert.equal(request,'Describe the next feature.');
@@ -57,13 +69,13 @@ try{
    list:async change=>filesSaved.filter(file=>file.path.includes('/'+change+'/')),
    open:async (_,path)=>filesSaved.find(file=>file.path===path),
   },
-  openAgent:async ({change,provider,stage,request})=>{
+  openAgent:async ({change,provider,stage,request,regenerate})=>{
    assert.equal(change,'improve');
    assert.equal(provider,'codex');
    assert.equal(stage,'plan');
-   assert.equal(request,'');
-   filesSaved.push({path:'openspec/changes/improve/proposal.md',text:'# Codex proposal'});
-   return {message:'Task copied. Paste and submit it in the Codex terminal.'};
+   assert.equal(request,regenerate?'Simplify the design.':'');
+   if(regenerate) filesSaved[0]={path:originalPlan.path,text:'# Codex proposal'};
+   return {message:'Drafting task sent to Codex. Follow its progress in the terminal.'};
   },
   applyChange:async ({change,template,provider,connection})=>{
    assert.equal(change,'add-next-feature');
@@ -71,12 +83,16 @@ try{
    if (provider!=='api') {
     assert.ok(['claude','opencode','codex'].includes(provider));
     assert.equal(connection,undefined);
-    return {message:'Task copied for '+provider+'.'};
+    return {message:provider==='codex'?'Apply task sent to Codex. Follow its progress in the terminal.':'Task copied for '+provider+'.'};
    }
    assert.equal(connection.model,'fixture-model');
    return {message:'OpenCode is applying '+change+'.'};
   },
   archiveChange:async change=>({change,message:'Archived '+change+'.'}),
+  removeChange:async change=>{
+   assert.equal(change,'discard');
+   return ++removeRequests===1 ? {canceled:true} : {change,message:'Moved '+change+' to Trash.'};
+  },
  });
  await page.exposeFunction('requestPrompt',async message=>{
   if(message.type==='cancelPlan') {
@@ -100,28 +116,98 @@ try{
  });
  await page.addInitScript(snapshot=>{
   window.sent=[];
+  window.files=snapshot;
+  let revision=0;
   window.acquireVsCodeApi=()=>({postMessage:m=>{
    window.sent.push(m);
-   if(m.type==='ready'||m.type==='refresh')window.postMessage({type:'snapshot',files:snapshot,revision:1},'*');
+   if(m.type==='ready'||m.type==='refresh')window.postMessage({
+    type:'snapshot',files:window.files,revision:++revision,canCreateArchitecture:true,
+   },'*');
+   if(m.type==='createArchitecture') {
+    window.postMessage({type:'snapshot',revision:++revision,files:window.files,
+     contract:{version:1,modules:[],relations:[]},canCreateArchitecture:false},'*');
+    window.postMessage({type:'createArchitectureResult'},'*');
+   }
    if(m.type==='prompt'||m.type==='cancelPlan')void window.requestPrompt(m).then(reply=>{if(reply)window.postMessage(reply,'*');});
   }});
  },files);
  await page.goto('http://preview.test/');
  const nodes=page.locator('.react-flow__node');
- await page.waitForFunction(()=>document.querySelectorAll('.react-flow__node').length===6);
+ const fallbackInspector=page.locator('.nested-inspector');
+ const fallbackNode=id=>nodes.and(page.locator('[data-id="'+id+'"]'));
+ const backToArchitecture=page.getByRole('button',{name:'Back to architecture',exact:true});
+ await page.waitForFunction(()=>document.querySelectorAll('.react-flow__node').length===7);
+ assert.equal(await fallbackNode('pending:new').count(),1);
+ assert.equal(await fallbackNode('change:2026-01-01-retired').count(),0);
+ await fallbackNode('change:improve').click();
+ await fallbackInspector.getByRole('button',{name:'Open block',exact:true}).click();
+ await fallbackInspector.getByText('1 / 2 tasks completed').waitFor();
+ await backToArchitecture.click();
+ await fallbackNode('change:improve').click();
+ await fallbackInspector.getByRole('button',{name:'MODIFIED: Requirement: Store',exact:true}).click();
+ await fallbackInspector.getByRole('heading',{name:'Requirement: Store',exact:true}).waitFor();
+ await fallbackInspector.getByText('The system SHALL store records.',{exact:true}).first().waitFor();
+ await fallbackInspector.getByRole('button',{name:'Open in editor',exact:true}).click();
+ await page.waitForFunction(path=>window.sent.some(m=>m.type==='reveal'&&m.source.path===path),'openspec/'+deltaPath);
+ const revealFor=path=>page.evaluate(path=>window.sent.findLast(m=>m.type==='reveal'&&m.source.path==='openspec/'+path),path);
+ const deltaReveal=await revealFor(deltaPath);
+ assert.equal(deltaReveal.revision,1);
+ assert.equal(files[deltaPath].slice(deltaReveal.source.start,deltaReveal.source.end),modifiedStore);
+ await backToArchitecture.click();
+ await fallbackNode('change:improve').click();
+ await fallbackInspector.getByRole('button',{name:'ADDED: Requirement: Export',exact:true}).click();
+ await fallbackInspector.getByRole('heading',{name:'Requirement: Export',exact:true}).waitFor();
+ await backToArchitecture.click();
+
+ await fallbackNode('capability:registration').click();
+ await fallbackInspector.getByRole('button',{name:'Open block',exact:true}).click();
+ for(const name of ['Registration','Requirements','Requirement: Create account',scenarioTitle]) {
+  await fallbackInspector.getByRole('button',{name,exact:true}).click();
+ }
+ await fallbackInspector.getByRole('heading',{name:'Scenario clauses',exact:true}).waitFor();
+ await fallbackInspector.getByText('the system rejects the request',{exact:false}).first().waitFor();
+ const scenarioStart=registration.indexOf('#### '+scenarioTitle);
+ const scenarioEnd=registration.indexOf('### Requirement: Validate password');
+ await fallbackInspector.getByText('Original source · '+registrationPath+':'+scenarioStart+'–'+scenarioEnd,{exact:true}).click();
+ assert.equal(await fallbackInspector.locator('pre').textContent(),registration.slice(scenarioStart,scenarioEnd));
+ await fallbackInspector.getByRole('button',{name:scenarioRule,exact:true}).click();
+ await fallbackInspector.getByRole('heading',{name:scenarioRule,exact:true}).waitFor();
+ await fallbackInspector.getByText('rule · prohibition',{exact:true}).waitFor();
+ await fallbackInspector.getByRole('button',{name:'Open in editor',exact:true}).click();
+ await page.waitForFunction(path=>window.sent.some(m=>m.type==='reveal'&&m.source.path===path),'openspec/'+registrationPath);
+ const ruleReveal=await revealFor(registrationPath);
+ assert.equal(ruleReveal.revision,1);
+ assert.equal(ruleReveal.source.start,registration.indexOf(scenarioRule));
+ assert.equal(registration.slice(ruleReveal.source.start,ruleReveal.source.end),scenarioRule);
+ const breadcrumbs=page.getByRole('navigation',{name:'Specification breadcrumbs'});
+ await breadcrumbs.getByRole('button',{name:scenarioTitle,exact:true}).click();
+ await fallbackInspector.getByRole('heading',{name:scenarioTitle,exact:true}).waitFor();
+ await breadcrumbs.getByRole('button',{name:'Requirement: Create account',exact:true}).click();
+ await fallbackInspector.getByRole('heading',{name:'Requirement: Create account',exact:true}).waitFor();
+ await backToArchitecture.click();
  await page.locator('.react-flow__node[data-id="capability:b"]').click();
  await page.getByRole('heading',{name:'b',exact:true}).waitFor();
  await mkdir('artifacts',{recursive:true});
  await page.screenshot({path:'artifacts/11-architecture-overlay.png'});
  const currentPosition=await page.locator('.react-flow__node[data-id="capability:b"]').evaluate(el=>el.style.transform);
  await page.getByLabel('Show changes').uncheck();
- await page.waitForFunction(()=>document.querySelectorAll('.react-flow__node').length===4);
+ await page.waitForFunction(()=>document.querySelectorAll('.react-flow__node').length===5);
  assert.equal(await page.locator('.react-flow__node[data-id="capability:b"]').evaluate(el=>el.style.transform),currentPosition);
  await page.screenshot({path:'artifacts/12-architecture-baseline.png'});
  await page.getByRole('button',{name:'Open block',exact:true}).click();
  await page.getByRole('button',{name:'Back to architecture',exact:true}).waitFor();
  await page.getByRole('button',{name:'Open in editor',exact:true}).click();
  await page.waitForFunction(()=>window.sent.some(m=>m.type==='reveal'&&m.source.path==='openspec/specs/b/spec.md'));
+ await fallbackInspector.getByRole('button',{name:'B',exact:true}).click();
+ await fallbackInspector.getByRole('button',{name:'reference: c',exact:true}).click();
+ await fallbackInspector.getByRole('heading',{name:'c',exact:true}).waitFor();
+ await page.evaluate(()=>{window.files['specs/c/spec.md']='# C\n\nRefreshed specification.\n';});
+ await page.getByRole('button',{name:'Refresh',exact:true}).click();
+ await fallbackInspector.getByRole('heading',{name:'c',exact:true}).waitFor();
+ await fallbackInspector.getByRole('button',{name:'C',exact:true}).click();
+ await fallbackInspector.getByText('Refreshed specification.',{exact:true}).waitFor();
+ await fallbackInspector.getByRole('button',{name:'Open in editor',exact:true}).click();
+ await page.waitForFunction(()=>window.sent.some(m=>m.type==='reveal'&&m.revision===2&&m.source.path==='openspec/specs/c/spec.md'));
  await page.getByText('API connection',{exact:true}).click();
  await page.getByLabel('Base URL').fill('http://10.81.6.40:7002/v1');
  await page.getByLabel('Model name').fill('fixture-model');
@@ -140,12 +226,18 @@ try{
  await page.getByRole('button',{name:'Codex',exact:true}).click();
  await page.getByText('API connection',{exact:true}).waitFor({state:'detached'});
  await page.getByRole('button',{name:'Draft Plan',exact:true}).click();
- await page.getByRole('status').filter({hasText:'Task copied.'}).waitFor();
- await page.getByRole('button',{name:'Refresh Plan Files'}).click();
+ await page.getByRole('status').filter({hasText:'Drafting task sent to Codex.'}).waitFor();
  const draft = page.getByRole('textbox',{name:'Plan draft',exact:true});
  await draft.waitFor();
+ assert.equal(await draft.inputValue(),'# vLLM proposal');
+ await page.getByLabel('Your request').fill('Simplify the design.');
+ await page.getByRole('button',{name:'Regenerate Plan',exact:true}).click();
+ await page.getByRole('status').filter({hasText:'Drafting task sent to Codex.'}).waitFor();
+ await page.getByRole('button',{name:'Refresh Plan Files'}).click();
+ await page.waitForFunction(()=>document.querySelector('[aria-label="Plan draft"]')?.value==='# Codex proposal');
  assert.equal(await draft.inputValue(),'# Codex proposal');
  await page.getByRole('button',{name:'API',exact:true}).click();
+ assert.equal(await page.getByRole('button',{name:'Regenerate Plan',exact:true}).count(),0);
  assert.equal(await page.getByLabel('Model name').count(),1);
  await page.getByText('Architecture instruction template',{exact:true}).click();
  await page.getByLabel('Architecture rules').fill('Use custom architecture guidance.');
@@ -191,15 +283,35 @@ try{
   await button.click();
   assert.equal(await button.getAttribute('aria-pressed'),'true');
   await page.getByRole('button',{name:'Apply Change',exact:true}).click();
-  await page.getByRole('status').filter({hasText:'Task copied for '+provider+'.'}).waitFor();
+  await page.getByRole('status').filter({hasText:provider==='codex'?'Apply task sent to Codex.':'Task copied for '+provider+'.'}).waitFor();
  }
  await page.getByRole('button',{name:'Archive Change'}).click();
  await page.getByRole('status').filter({hasText:'Archived add-next-feature.'}).waitFor();
 
+ const trash=page.getByRole('button',{name:'Remove Change',exact:true});
+ const changePicker=page.getByLabel('OpenSpec change');
+ assert.ok(await trash.isDisabled());
+ await changePicker.selectOption('discard');
+ await page.waitForFunction(()=>document.querySelector('[aria-label="Plan draft"]')?.value==='# Discarded draft');
+ await trash.click();
+ await page.waitForFunction(()=>!document.querySelector('button[aria-label="Remove Change"]').disabled);
+ assert.equal(await changePicker.inputValue(),'discard');
+ assert.equal(await draft.inputValue(),'# Discarded draft');
+ await trash.click();
+ await page.getByRole('status').getByText('Moved discard to Trash.').waitFor();
+ assert.equal(await changePicker.inputValue(),'');
+ assert.equal(await changePicker.getByRole('option',{name:'discard',exact:true}).count(),0);
+ assert.equal(await changePicker.getByRole('option',{name:'improve',exact:true}).count(),1);
+ await draft.waitFor({state:'detached'});
+
  await canvas.getByRole('button',{name:'Back to architecture',exact:true}).waitFor();
- console.log('PASS: Prompt Builder, generation, Codex handoff, apply, and archive');
+ const createArchitecture=canvas.getByRole('button',{name:'Create Architecture',exact:true});
+ await createArchitecture.click();
+ await page.waitForFunction(()=>window.sent.some(message=>message.type==='createArchitecture'));
+ await createArchitecture.waitFor({state:'detached'});
+ console.log('PASS: Prompt Builder, generation, Codex handoff, apply, archive, and confirmed removal');
  assert.deepEqual(errors,[]);
- console.log('PASS: IDE bundle, overlay toggle, stable position and source reveal');
+ console.log('PASS: OpenSpec-only review, nested rules, exact source ranges, references and change deltas');
 }finally{await browser.close();}
 
 const {snapshotWorkspace}=await import('../extension/workspace-snapshot.cjs');
@@ -209,6 +321,12 @@ const proposal=await snapshotWorkspace(process.cwd(),architecture,changeId);
 const view=({contract,files,documents,architectureChanges,previewChange,previewApplied},revision)=>
  ({contract,files,documents,architectureChanges,previewChange,previewApplied,revision});
 const dogfood=view(snapshot,2);
+const mappedChange='ide-review-fixture';
+const unmappedChange='unmapped-review-fixture';
+dogfood.files={...dogfood.files,
+ ['changes/'+mappedChange+'/specs/markdown-preview/spec.md']:'## ADDED Requirements\n\n### Requirement: Inspect Markdown evidence\n',
+ ['changes/'+unmappedChange+'/proposal.md']:'# Unmapped review fixture\n',
+};
 const proposed=view(proposal,6);
 assert.ok(proposed.previewApplied,'Dogfooding proposal is available');
 assert.ok(dogfood.contract,'Dogfooding contract is available');
@@ -243,6 +361,7 @@ try {
  const node=id=>page.locator('.react-flow__node[data-id="'+id+'"]');
  const inspector=page.locator('.nested-inspector');
  await node('markdown-parser').waitFor();
+ assert.equal(await page.getByRole('button',{name:'Create Architecture',exact:true}).count(),0);
  const architectureView=page.getByLabel('Architecture view');
  await architectureView.selectOption(changeId);
  await page.getByRole('status').getByText('Proposed architecture · '+changeId).waitFor();
@@ -326,18 +445,21 @@ try {
  await save('16-relationship-evidence');
  const coordinate=await node('markdown-parser').evaluate(el=>el.style.transform);
  await page.getByLabel('Show changes').uncheck();
- await node('change:visual-editor').waitFor({state:'detached'});
+ await node('change:'+mappedChange).waitFor({state:'detached'});
  assert.equal(await node('markdown-parser').evaluate(el=>el.style.transform),coordinate);
  await page.getByLabel('Show changes').check();
- await node('change:visual-editor').click();
- await inspector.getByRole('heading',{name:'visual-editor',exact:true}).waitFor();
- const outgoingPath=canvasEdges.filter({has:page.locator('title').filter({hasText:'change:visual-editor to'})}).locator('.react-flow__edge-path').first();
+ await node('change:'+mappedChange).click();
+ await inspector.getByRole('heading',{name:mappedChange,exact:true}).waitFor();
+ const outgoingPath=canvasEdges.filter({has:page.locator('title').filter({hasText:'change:'+mappedChange+' to'})}).locator('.react-flow__edge-path').first();
  await outgoingPath.waitFor();
  assert.equal(await outgoingPath.evaluate(path=>path.style.stroke),'rgb(111, 221, 209)');
 
- await inspector.getByRole('button',{name:/ADDED: Requirement:/}).first().waitFor();
+ await inspector.getByRole('button',{name:'ADDED: Requirement: Inspect Markdown evidence',exact:true}).first().click();
+ await inspector.getByRole('heading',{name:'Requirement: Inspect Markdown evidence',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Back to architecture',exact:true}).click();
+ await node('change:'+mappedChange).click();
  await save('17-manifest-changes');
- await node('change:architecture-workspace').click();
+ await node('change:'+unmappedChange).click();
  await inspector.getByText('Unmapped · No supported capability delta found.').waitFor();
  await node('workspace-files').waitFor({state:'detached'});
  const findModule=page.getByLabel('Find module');

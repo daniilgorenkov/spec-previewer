@@ -44,11 +44,15 @@ Plan generation writes each completed draft into the selected active change. The
 
 Apply checks OpenSpec's native apply state and launches the installed apply skill in an interactive OpenCode terminal. The launched session uses the selected self-hosted vLLM model and receives the architecture rules. Archive asks for confirmation, then runs the native OpenSpec archive command with the selected spec-sync option. The workspace refreshes on filesystem changes and after archiving.
 
+The Prompt Builder trash control acts on the selected active change. The host resolves its workspace path, confirms the exact folder in a native dialog, and verifies the folder identity before moving it to the system Trash. The workspace refreshes after a successful move.
+
 ## Choose a workflow provider
 
 This changes architecture, behavior, and implementation. The IDE webview groups Codex, Claude Code, OpenCode, and API in one selector above the workspace. Drafting and applying use the selected provider. API is the default and exposes the existing local OpenAI-compatible connection settings. API drafting and the API-backed OpenCode implementation session use that connection.
 
-The host validates the change with the OpenSpec CLI and checks native apply readiness before implementation. The existing handoff module resolves each supported coding CLI and prepares a stage-specific task. The host opens the chosen CLI in the workspace with no initial prompt and copies the task for the user to paste and submit. Each CLI manages its own authentication, model, and approvals.
+The host validates the change with the OpenSpec CLI and checks native apply readiness before implementation. The handoff module resolves each supported coding CLI and prepares a stage-specific task. Codex receives the drafting or apply task as a single initial prompt argument with the selected change ID. If the task cannot fit in a process argument, the host copies it for manual submission. Claude Code and OpenCode receive their tasks through the clipboard. Each CLI manages its own authentication, model, and approvals.
+
+Regenerate Plan uses the same CLI handoff for a change that already has plan files. The task tells the CLI to read the original brief and existing drafts, then revise the plan even when OpenSpec marks the artifacts as done. The extension leaves the files in place for the CLI to revise and the reviewer can refresh the resulting drafts.
 
 ## Find applied architecture modules
 

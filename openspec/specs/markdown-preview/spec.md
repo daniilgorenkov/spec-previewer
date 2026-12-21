@@ -1,31 +1,52 @@
 # Markdown preview
 
+## Purpose
+
+Review local Markdown and OpenSpec artifacts through the IDE workspace graph while preserving the original text.
+
 ## Requirements
 
-### Requirement: Import local Markdown
-The application SHALL read one Markdown file in the browser without uploading its contents.
-
-#### Scenario: Open a file
-- **WHEN** a user selects a Markdown file
-- **THEN** the application renders its structure and content.
-
 ### Requirement: Build a graph
-The application SHALL represent top-level Markdown headings as nodes, with hierarchy edges to their nearest shallower heading or virtual document root. Internal anchor links SHALL become separate reference edges.
+
+The Markdown parser SHALL represent headings with source ranges and containment by the nearest shallower heading or virtual document root. Internal anchor links SHALL produce separate reference edges.
 
 #### Scenario: Heading and reference
+
 - **WHEN** a document contains nested headings and links between headings
-- **THEN** hierarchy and reference edges are visually distinguishable.
+- **THEN** the graph preserves their hierarchy, explicit references, and original source ranges.
 
 ### Requirement: Inspect sections
-The application SHALL display the selected heading's direct Markdown content and connected nodes.
+
+The IDE SHALL display the selected heading's direct Markdown content and offer editor navigation to its original source.
 
 #### Scenario: Select a node
-- **WHEN** the user selects a node
-- **THEN** its content appears in the preview panel.
 
-### Requirement: Edit source and export
-The application SHALL allow editing full Markdown source and exporting it without silently overwriting the original file.
+- **WHEN** the reviewer selects a source-backed node
+- **THEN** its direct content appears in the inspector and the original source range can be revealed in the editor.
 
-#### Scenario: Edit a heading
-- **WHEN** the source heading changes
-- **THEN** the graph updates and the updated Markdown can be downloaded.
+### Requirement: Open a local OpenSpec workspace
+
+The extension SHALL read supported current specifications and active change artifacts from the trusted local workspace, without uploading them for review.
+
+#### Scenario: Open an OpenSpec project
+
+- **WHEN** a workspace contains current specifications or active change artifacts
+- **THEN** the IDE displays the supported architecture or OpenSpec view and excludes archived changes.
+
+### Requirement: Show affected capabilities
+
+The extension SHALL connect active changes to capability paths found in their delta specifications.
+
+#### Scenario: Delta without current specification
+
+- **WHEN** a delta capability has no corresponding current specification
+- **THEN** the IDE shows it as pending in the OpenSpec view without asserting that the delta is valid.
+
+### Requirement: Inspect scoped graphs
+
+The extension SHALL provide capability and change views with file-scoped Markdown identifiers and delta-operation metadata.
+
+#### Scenario: Review a modified requirement
+
+- **WHEN** a change contains a modified requirement
+- **THEN** the reviewer can inspect its operation and open the original delta source while the current requirement remains available in its capability.

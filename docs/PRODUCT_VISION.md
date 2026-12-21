@@ -4,7 +4,7 @@
 Reviewing agent-generated specifications across many Markdown files is difficult. Readers need to understand the system at multiple levels, not merely render individual documents.
 
 ## Product
-A local-first VS Code/VSCodium extension for exploring and reviewing software behavior through interactive, nested specification graphs. OpenSpec is the first adapter and test fixture, not a product dependency or exclusive format.
+Spec Previewer is a local-first extension for VS Code and VSCodium. Reviewers explore software behavior through nested specification graphs in the IDE. OpenSpec is the first supported specification format. Local review works without an OpenSpec CLI or a running server.
 
 ## MVP user journey
 1. Open a workspace containing specifications.
@@ -21,7 +21,7 @@ A local-first VS Code/VSCodium extension for exploring and reviewing software be
 - Preserve original requirement/scenario text and source path/range.
 - Distinguish documented rules from unknown or unspecified behavior. Never invent dependencies, permissions or prohibitions.
 - Graph adapts to file changes; malformed or unsupported content produces actionable diagnostics.
-- Read-only MVP: never rewrite source files.
+- Architecture and specification review are read-only. Source navigation opens the original document in the editor. Prompt Builder workflows that write files run on explicit user action.
 
 ## Architecture direction
 Separate format adapters, a format-neutral graph model and editor UI. Nodes have stable identities, typed content, containment and source references. Edges represent explicit relationships; provenance is mandatory for semantic edges. Hierarchy is not fixed-depth. Prefer deterministic parsing. Reuse existing code where practical; audit repository before selecting new dependencies.
@@ -36,10 +36,9 @@ Visual edits with source diffs and explicit confirmation; user-defined relations
 Distribute a VSIX to an opt-in reviewer using non-sensitive or authorized local specifications. Observe whether the graph helps answer concrete questions about behavior faster than reading Markdown. Collect feedback on navigation, clarity, missing information and repeat usage. Do not collect or transmit workspace content.
 
 ## Delivery sequence
-1. Audit existing implementation and define graph contract.
-2. Build or extend OpenSpec adapter and synthetic registration fixture with tests.
-3. Implement nested explorer and source navigation.
-4. Integrate with VS Code/VSCodium, package VSIX and smoke test.
-5. Pilot and prioritize fixes based on observed usage.
+1. Verify the Graph Contract and OpenSpec adapter with unit tests.
+2. Verify IDE navigation, workspace refresh, and Prompt Builder in the Chromium Webview harness.
+3. Package the VSIX and smoke test local workspaces in VS Code and VSCodium.
+4. Pilot and prioritize fixes based on observed usage.
 
 Implementation language, UI libraries and exact dates remain subject to technical audit.

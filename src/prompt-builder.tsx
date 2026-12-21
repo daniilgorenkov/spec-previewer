@@ -3,7 +3,7 @@ import { MAX_PROMPT_INPUT } from './prompt-composer';
 import type { ModelConnection } from './vllm-connection';
 
 export type WorkflowProvider = 'codex'|'claude'|'opencode'|'api';
-type Action = 'loadTemplate'|'saveTemplate'|'resetTemplate'|'listChanges'|'createChange'|'copyDraft'|'generatePlan'|'listPlanFiles'|'applyChange'|'archiveChange'|'draftWithAgent';
+type Action = 'loadTemplate'|'saveTemplate'|'resetTemplate'|'listChanges'|'createChange'|'copyDraft'|'generatePlan'|'listPlanFiles'|'applyChange'|'archiveChange'|'removeChange'|'draftWithAgent';
 type PlanProgress = {phase:'status'|'drafting';files:string[];completed:number};
 
 export function PromptBuilder({postMessage,connection,provider}:{
@@ -89,6 +89,7 @@ export function PromptBuilder({postMessage,connection,provider}:{
           setStatus(reply.value.message);
           break;
         case 'archiveChange':
+        case 'removeChange':
           if (reply.value.canceled) break;
           setChanges(previous=>previous.filter(id=>id!==reply.value.change));
           setChange('');
@@ -136,17 +137,23 @@ export function PromptBuilder({postMessage,connection,provider}:{
           setCreating(!creating);
           clearPlan();
         }}>{creating?'Cancel New Change':'New Change'}</button>
-        <label>OpenSpec change
-          <select value={change} disabled={creating || !!pending || !changes.length} onChange={event=>{
-            const selectedChange = event.target.value;
-            setChange(selectedChange);
-            clearPlan();
-            if (selectedChange) send('listPlanFiles',{change:selectedChange});
-          }}>
-            <option value="">Select a change</option>
-            {changes.map(id=><option key={id}>{id}</option>)}
-          </select>
-        </label>
+        <div className="prompt-change-picker">
+          <label>OpenSpec change
+            <select value={change} disabled={creating || !!pending || !changes.length} onChange={event=>{
+              const selectedChange = event.target.value;
+              setChange(selectedChange);
+              clearPlan();
+              if (selectedChange) send('listPlanFiles',{change:selectedChange});
+            }}>
+              <option value="">Select a change</option>
+              {changes.map(id=><option key={id}>{id}</option>)}
+            </select>
+          </label>
+          <button type="button" className="prompt-change-trash" aria-label="Remove Change" title="Move selected change to Trash"
+            disabled={creating || !!pending || !change} onClick={()=>send('removeChange',{change})}>
+            <span aria-hidden="true">🗑︎</span>
+          </button>
+        </div>
         <button type="button" disabled={!!pending} onClick={()=>{
           setChange('');
           setChanges([]);
@@ -189,6 +196,10 @@ export function PromptBuilder({postMessage,connection,provider}:{
           postMessage({type:'cancelPlan',requestId:requestId.current});
         }}>Cancel Generation</button>}
         {!creating && change && <>
+          {!usesApi && !!plan.length && <button type="button" disabled={!!pending}
+            onClick={()=>send('draftWithAgent',{change,provider,request,includeArchitecture,template,regenerate:true})}>
+            Regenerate Plan
+          </button>}
           <button type="button" disabled={!!pending} onClick={()=>send('applyChange',{change,provider,template,...(usesApi?{connection}:{})})}>Apply Change</button>
           <button type="button" disabled={!!pending} onClick={()=>send('listPlanFiles',{change})}>Refresh Plan Files</button>
           <button type="button" disabled={!!pending} onClick={()=>send('archiveChange',{change})}>Archive Change</button>

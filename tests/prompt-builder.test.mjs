@@ -141,11 +141,33 @@ test.each([
   expect(plan.task).toContain('openspec status --change sorting --json');
   expect(plan.task).toContain('Improve layout');
   expect(plan.task).toContain('Preserve IDs');
+  expect(plan.args).toEqual(provider==='codex' ? ['--',plan.task] : []);
   expect(JSON.stringify(plan.env)).not.toContain('Improve layout');
-  const apply = await prepareAgentHandoff({...options,stage:'apply'});
+  const apply = await prepareAgentHandoff({...options,stage:'apply',rules:'Preserve IDs'});
+  expect(apply.args).toEqual(provider==='codex' ? ['--',apply.task] : []);
+  expect(apply.task).toContain('openspec/changes/sorting');
   expect(apply.task).toContain('openspec instructions apply --change sorting --json');
+  expect(apply.task).toContain('Preserve IDs');
   expect(apply.task).toContain('Leave archiving and Git commits to the user');
   await expect(prepareAgentHandoff({...options,readSetting:()=> 'relative'})).rejects.toThrow('absolute executable path');
+});
+
+test('passes the entire Codex draft prompt as one argument and keeps long tasks available to copy',async()=>{
+  const {prepareAgentHandoff} = agentModule;
+  const request = 'First line with "quotes" and $HOME.\r\nSecond line with \u03bb and \u0060code\u0060.';
+  const rules = 'Preserve stable IDs.\nKeep source ranges.';
+  const options = {change:'draft-plan',provider:'codex',stage:'plan',readSetting:()=>process.execPath,rules};
+  const session = await prepareAgentHandoff({...options,request});
+  expect(session.args).toEqual(['--',session.task]);
+  expect(session.task).toContain('## User request\n\n'+request+'\n\n');
+  expect(session.task).toContain('## Architecture rules\n\n'+rules);
+
+  const longRequest = '\u6f22'.repeat(32000);
+  const longRules = '\u5b57'.repeat(32000);
+  const oversized = await prepareAgentHandoff({...options,request:longRequest,rules:longRules});
+  expect(oversized.args).toEqual([]);
+  expect(oversized.task).toContain(longRequest);
+  expect(oversized.task).toContain(longRules);
 });
 
 test('validates the selected change before handing off a README-only plan',async()=>{
@@ -154,7 +176,29 @@ test('validates the selected change before handing off a README-only plan',async
   const handle = promptModule.createPromptBuilder({adapter:{getStatus},openAgent,maxInput:MAX_PROMPT_INPUT});
   const action = {action:'draftWithAgent',provider:'codex',change:'sorting',request:'',includeArchitecture:false};
   await handle(action);
-  expect(openAgent).toHaveBeenCalledWith({change:'sorting',provider:'codex',stage:'plan',request:'',rules:undefined});
+  expect(openAgent).toHaveBeenCalledWith({change:'sorting',provider:'codex',stage:'plan',request:'',rules:undefined,regenerate:false});
   await expect(handle({...action,change:'../sorting'})).rejects.toThrow('Invalid OpenSpec change ID');
+  expect(openAgent).toHaveBeenCalledTimes(1);
+});
+
+test('regenerates a completed plan in place using the selected CLI and optional feedback',async()=>{
+  const proposal = {path:'openspec/changes/demo/proposal.md',text:'# First draft'};
+  const getStatus = vi.fn().mockResolvedValue({artifacts:[{id:'proposal',status:'done'}]});
+  const list = vi.fn().mockResolvedValueOnce([proposal]).mockResolvedValueOnce([]);
+  const openAgent = vi.fn(task=>agentModule.prepareAgentHandoff({...task,readSetting:()=>process.execPath}));
+  const handle = promptModule.createPromptBuilder({adapter:{getStatus},artifacts:{list},openAgent,maxInput:MAX_PROMPT_INPUT});
+  const message = {action:'draftWithAgent',provider:'codex',change:'demo',request:'Simplify the design.',
+    includeArchitecture:true,template:'Preserve stable IDs.',regenerate:true};
+
+  const session = await handle(message);
+  expect(getStatus).toHaveBeenCalledWith('demo');
+  expect(list).toHaveBeenCalledWith('demo');
+  expect(session.args).toEqual(['--',session.task]);
+  expect(session.task).toContain('Regenerate the existing OpenSpec plan for');
+  expect(session.task).toContain('openspec/changes/demo');
+  expect(session.task).toContain('Rework existing drafts even if OpenSpec marks them as done.');
+  expect(session.task).toContain('Simplify the design.');
+  expect(session.task).toContain('Preserve stable IDs.');
+  await expect(handle(message)).rejects.toThrow('No existing plan files found');
   expect(openAgent).toHaveBeenCalledTimes(1);
 });

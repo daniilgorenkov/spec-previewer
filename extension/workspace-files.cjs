@@ -60,6 +60,23 @@ async function readWorkspaceFile(root, relative, budget) {
   } finally { await handle.close(); }
 }
 
+async function writeNewWorkspaceFile(root, relative, text) {
+  const parts = relativePath(relative).split('/');
+  const filename = parts.pop();
+  const directory = parts.length ? await resolveWorkspacePath(root,parts.join('/'),'directory') : root;
+  const location = path.join(directory,filename);
+  const flags = constants.O_NOFOLLOW | constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL;
+  const handle = await fs.open(location,flags);
+  try { await handle.writeFile(text,'utf8'); }
+  catch (error) {
+    const written = await handle.stat();
+    const current = await fs.lstat(location).catch(()=>null);
+    if (current?.ino===written.ino && current.dev===written.dev) await fs.unlink(location);
+    throw error;
+  } finally { await handle.close(); }
+  return location;
+}
+
 function evidenceRange(text, startLine, endLine) {
   if (startLine === undefined && endLine === undefined) return {start:0,end:text.length};
   const starts = [0];
@@ -72,4 +89,4 @@ function evidenceRange(text, startLine, endLine) {
   return {start:starts[startLine-1],end:starts[endLine] ?? text.length};
 }
 
-module.exports = { relativePath, resolveWorkspacePath, readWorkspaceFile, evidenceRange };
+module.exports = { relativePath, resolveWorkspacePath, readWorkspaceFile, writeNewWorkspaceFile, evidenceRange };

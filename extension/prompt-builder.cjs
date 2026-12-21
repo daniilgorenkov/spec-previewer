@@ -1,6 +1,6 @@
 const PLAN_TIMEOUT_MS = 120000;
 
-function createPromptBuilder({adapter,templates,buildArchitectureContext,maxInput,writeClipboard,checkConnection,artifacts,draftPlan,applyChange,archiveChange,openAgent,
+function createPromptBuilder({adapter,templates,buildArchitectureContext,maxInput,writeClipboard,checkConnection,artifacts,draftPlan,applyChange,archiveChange,removeChange,openAgent,
   planTimeout=PLAN_TIMEOUT_MS}) {
   let running;
 
@@ -75,7 +75,11 @@ function createPromptBuilder({adapter,templates,buildArchitectureContext,maxInpu
         }
         const rules = architectureTemplate(message);
         await adapter.getStatus(message.change);
-        return openAgent({change:message.change,provider:message.provider,stage:'plan',request:message.request,rules});
+        const regenerate = message.regenerate===true;
+        if (regenerate && !(await artifacts.list(message.change)).length) {
+          throw new Error('No existing plan files found. Use Draft Plan to start a plan.');
+        }
+        return openAgent({change:message.change,provider:message.provider,stage:'plan',request:message.request,rules,regenerate});
       }
       case 'cancelPlan':
         if (running && (message.requestId===undefined || running.requestId===message.requestId)) {
@@ -85,6 +89,7 @@ function createPromptBuilder({adapter,templates,buildArchitectureContext,maxInpu
       case 'listPlanFiles': return artifacts.list(message.change);
       case 'applyChange': return applyChange(message);
       case 'archiveChange': return archiveChange(message.change);
+      case 'removeChange': return removeChange(message.change);
       case 'copyDraft': {
         const {text} = await artifacts.open(message.change,message.path);
         await writeClipboard(text);

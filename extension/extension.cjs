@@ -3,15 +3,15 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const architecture = require('./generated/architecture-contract.cjs');
-const {snapshotWorkspace} = require('./workspace-snapshot.cjs');
-const {relativePath,readWorkspaceFile,evidenceRange} = require('./workspace-files.cjs');
+const {manifestPath,snapshotWorkspace} = require('./workspace-snapshot.cjs');
+const {relativePath,resolveWorkspacePath,readWorkspaceFile,writeNewWorkspaceFile,evidenceRange} = require('./workspace-files.cjs');
 
 const {createOpenSpecAdapter,runOpenSpec} = require('./openspec-cli.cjs');
 const {createPromptTemplateStorage} = require('./prompt-template.cjs');
 const {createPromptBuilder} = require('./prompt-builder.cjs');
 const {checkConnection,generateArtifact} = require('./vllm-client.cjs');
 const {resolveVllmSettings} = require('./vllm-settings.cjs');
-const {createArtifactStore} = require('./prompt-artifact.cjs');
+const {changeDirectory,createArtifactStore} = require('./prompt-artifact.cjs');
 const {prepareApplySession} = require('./openspec-apply.cjs');
 const {createPlanDrafter} = require('./prompt-plan.cjs');
 const {prepareAgentHandoff} = require('./agent-handoff.cjs');
@@ -40,12 +40,14 @@ async function open(context) {
 
   async function openAgent(task) {
     const session = await prepareAgentHandoff({...task,readSetting,openSpecPath:openSpecPath()});
-    await vscode.env.clipboard.writeText(session.task);
+    if (!session.args.length) await vscode.env.clipboard.writeText(session.task);
     const terminal = vscode.window.createTerminal({
-      name:session.name+' · '+task.change,cwd:root,shellPath:session.program,shellArgs:[],env:session.env,
+      name:session.name+' · '+task.change,cwd:root,shellPath:session.program,shellArgs:session.args,env:session.env,
     });
     terminal.show();
-    return {message:'Task copied. Paste and submit it in the '+session.name+' terminal.'};
+    return {message:session.args.length
+      ? (task.stage==='apply' ? 'Apply' : 'Drafting')+' task sent to Codex. Follow its progress in the terminal.'
+      : 'Task copied. Paste and submit it in the '+session.name+' terminal.'};
   }
 
   async function applyChange({change,connection,template,provider='api'}) {
@@ -119,6 +121,29 @@ async function open(context) {
     return {change,message:'Archived '+change+' to openspec/changes/archive/'+result.archivedAs+'.'+specs};
   }
 
+  async function removeChange(change) {
+    const relative = changeDirectory(change);
+    const location = await resolveWorkspacePath(root,relative,'directory');
+    if (path.basename(location)!==change || change.toLowerCase()==='archive') {
+      throw new Error('Invalid OpenSpec change ID.');
+    }
+    const original = await fs.stat(location);
+    const move = 'Move to Trash';
+    const chosen = await vscode.window.showWarningMessage('Remove OpenSpec change '+change+'?',{
+      modal:true,detail:'The folder '+relative+' and its contents will move to the system Trash.',
+    },move);
+    if (chosen!==move || !vscode.workspace.isTrusted) return {canceled:true};
+
+    const verified = await resolveWorkspacePath(root,relative,'directory');
+    const currentFolder = await fs.stat(verified);
+    if (verified!==location || currentFolder.dev!==original.dev || currentFolder.ino!==original.ino) {
+      throw new Error('The change folder was replaced. Refresh Changes and try again.');
+    }
+    await vscode.workspace.fs.delete(vscode.Uri.file(verified),{recursive:true,useTrash:true});
+    if (previewChange===change) previewChange = undefined;
+    return {change,message:'Moved '+change+' to Trash.'};
+  }
+
   const generate = async (text,overrides,signal)=>generateArtifact(text,{...await modelSettings(overrides),signal});
   const prompt = createPromptBuilder({
     adapter,
@@ -127,7 +152,7 @@ async function open(context) {
     buildArchitectureContext:architecture.buildArchitectureContext,
     maxInput:architecture.MAX_PROMPT_INPUT,
     writeClipboard:text=>vscode.env.clipboard.writeText(text),
-    artifacts,applyChange,archiveChange,openAgent,
+    artifacts,applyChange,archiveChange,removeChange,openAgent,
     checkConnection:async overrides=>checkConnection(await modelSettings(overrides)),
   });
   const assets = vscode.Uri.joinPath(context.extensionUri,'webview');
@@ -147,7 +172,8 @@ async function open(context) {
       current = snapshot;
       revision++;
       const {sources,evidence,currentContract,...view} = snapshot;
-      await panel.webview.postMessage({type:'snapshot',...view,revision});
+      const canCreateArchitecture = !currentContract && !view.manifestError;
+      await panel.webview.postMessage({type:'snapshot',...view,revision,canCreateArchitecture});
     } catch (error) {
       if (disposed || request !== generation) return;
       current = undefined;
@@ -162,13 +188,30 @@ async function open(context) {
   const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder,'**/*'));
   function changed(uri) {
     const relative = path.relative(folder.uri.fsPath,uri.fsPath).split(path.sep).join('/');
-    if (relative === 'architecture/architecture.yaml' || /^openspec\/.*\.md$/.test(relative) ||
+    if (relative === manifestPath || /^openspec\/.*\.md$/.test(relative) ||
         current?.documents && Object.hasOwn(current.documents,relative)) queue();
   }
   subscriptions.push(watcher, watcher.onDidCreate(changed), watcher.onDidChange(changed), watcher.onDidDelete(changed));
   subscriptions.push(panel.webview.onDidReceiveMessage(async message => {
     if (!message || typeof message !== 'object') return;
     if (message.type === 'ready' || message.type === 'refresh') { await refresh(); return; }
+    if (message.type === 'createArchitecture' && vscode.workspace.isTrusted) {
+      try {
+        const snapshot = await snapshotWorkspace(root,architecture);
+        if (snapshot.manifestError) throw new Error(snapshot.manifestError);
+        if (snapshot.currentContract) throw new Error('This project already has current architecture.');
+        await fs.mkdir(path.join(root,path.dirname(manifestPath)),{recursive:true});
+        const starter = '# Add reviewed modules and explicit relationships below.\n'+
+          architecture.serializeArchitecture({version:1,modules:[],relations:[]});
+        const location = await writeNewWorkspaceFile(root,manifestPath,starter);
+        await refresh();
+        await vscode.window.showTextDocument(vscode.Uri.file(location),{viewColumn:vscode.ViewColumn.Beside});
+        if (!disposed) await panel.webview.postMessage({type:'createArchitectureResult'});
+      } catch (error) {
+        if (!disposed) await panel.webview.postMessage({type:'createArchitectureResult',error:error.message});
+      }
+      return;
+    }
     if (message.type === 'openPlanFile' && vscode.workspace.isTrusted) {
       try {
         const {location} = await artifacts.open(message.change,message.path);
@@ -192,7 +235,8 @@ async function open(context) {
       catch (error) { reply.error = error.message; }
       if (!disposed) {
         await panel.webview.postMessage(reply);
-        if (['createChange','generatePlan','archiveChange'].includes(message.action)) await refresh();
+        if (['createChange','generatePlan','archiveChange'].includes(message.action) ||
+            (message.action==='removeChange' && reply.value?.change)) await refresh();
       }
       return;
     }

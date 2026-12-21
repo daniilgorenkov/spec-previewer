@@ -35,12 +35,16 @@ async function findAgent(provider,readSetting) {
     : agent.name+' was not found. Install it or set '+setting+'.');
 }
 
-function buildTask({change,stage,request,rules}) {
+function buildTask({change,stage,request,rules,regenerate}) {
   const directory = 'openspec/changes/'+change;
   const sections = stage==='apply' ? [
     `Implement the reviewed OpenSpec change \`${change}\` in \`${directory}\`.`,
     `Read the workspace instructions and run \`openspec instructions apply --change ${change} --json\`. Use the installed openspec-apply-change skill if available. Read the indicated artifacts and architecture.md if present, implement the remaining tasks, verify the changes, and update the task checklist as work is completed.`,
     'Leave archiving and Git commits to the user.',
+  ] : regenerate ? [
+    `Regenerate the existing OpenSpec plan for \`${change}\` in \`${directory}\`.`,
+    `Read the workspace instructions, the original change README.md if present, and the existing plan. Run \`openspec status --change ${change} --json\` and use native OpenSpec instructions to revise the plan artifacts in dependency order. Rework existing drafts even if OpenSpec marks them as done. Use them as context and incorporate any updated user request.`,
+    'Keep changes within the selected change’s proposal, design, delta specifications, tasks, and architecture plan. Preserve the original brief and any completed task records. Stop when the revised plan is ready for review. Do not apply, archive, or commit the change.',
   ] : [
     `Draft the OpenSpec plan for \`${change}\` in \`${directory}\`.`,
     `Read the workspace instructions and the change README.md if present. Run \`openspec status --change ${change} --json\` and use native OpenSpec instructions to write the missing artifacts in dependency order. Preserve existing artifacts and stop once the plan is ready for review. Keep edits inside the selected change directory.`,
@@ -57,10 +61,16 @@ async function prepareAgentHandoff({provider,readSetting,openSpecPath,...task}) 
   const {program,name} = await findAgent(provider,readSetting);
   const searchPath = [path.dirname(program),openSpecPath ? path.dirname(openSpecPath) : '',process.env.PATH]
     .filter(Boolean).join(path.delimiter);
+  const prompt = buildTask(task);
+  // Leave room for Windows command-line quoting and the Unix per-argument limit.
+  const fitsArgument = !prompt.includes('\0') &&
+    (process.platform==='win32' ? prompt.length<=15000 : Buffer.byteLength(prompt)<=120*1024);
+  const args = provider==='codex' && fitsArgument ? ['--',prompt] : [];
   return {
     program,
     name,
-    task:buildTask(task),
+    task:prompt,
+    args,
     env:{PATH:searchPath,OPENSPEC_TELEMETRY:'0',DO_NOT_TRACK:'1'},
   };
 }

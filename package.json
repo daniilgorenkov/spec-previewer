@@ -4,13 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build --config vite.ide.config.ts && vite build --config vite.host.config.ts",
     "test": "vitest run",
-    "preview": "vite preview",
-    "test:browser": "node tests/browser.mjs",
-    "build:ide": "tsc --noEmit && vite build --config vite.ide.config.ts && vite build --config vite.host.config.ts",
-    "package:ide": "npm run build:ide && mkdir -p artifacts && cd extension && npx --yes @vscode/vsce@3.6.0 package --no-dependencies --allow-missing-repository --skip-license --out ../artifacts/",
+    "build:ide": "npm run build",
+    "package:ide": "npm run build && mkdir -p artifacts && cd extension && npx --yes @vscode/vsce@3.6.0 package --no-dependencies --allow-missing-repository --skip-license --out ../artifacts/",
     "test:ide": "node tests/ide-browser.mjs",
     "validate:architecture": "node --experimental-strip-types scripts/validate-architecture.mjs"
   },
@@ -29,12 +26,13 @@
   },
   "devDependencies": {
     "@types/mdast": "^4.0.4",
+    "@types/node": "^22.20.8",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.4.0",
+    "playwright": "^1.51.1",
     "typescript": "^5.8.0",
     "vite": "^6.3.0",
-    "vitest": "^3.1.0",
-    "playwright": "^1.51.1"
+    "vitest": "^3.1.0"
   }
 }
