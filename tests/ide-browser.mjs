@@ -1,8 +1,33 @@
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
+import {testPackagedWorkflow} from './ide-workflow.mjs';
 import {readFile,mkdir} from 'node:fs/promises';
 const js=await readFile('extension/webview/app.js','utf8');
 const css=await readFile('extension/webview/style.css','utf8');
+const promptPanel=page=>page.locator('#prompt-panel');
+const promptLauncher=page=>page.getByRole('button',{name:'Open Prompt Builder',exact:true});
+const promptClose=page=>page.getByRole('button',{name:'Close Prompt Builder',exact:true});
+const graphGeometry=page=>page.locator('.react-flow').evaluate(graph=>({
+ bounds:graph.getBoundingClientRect().toJSON(),
+ transform:graph.querySelector('.react-flow__viewport').style.transform,
+}));
+async function assertInspectorOverlay(page,inspector) {
+ const panel=promptPanel(page);
+ await panel.waitFor();
+ const actual=await panel.boundingBox();
+ const expected=await inspector.boundingBox();
+ for (const key of ['x','y','width','height']) assert.ok(Math.abs(actual[key]-expected[key])<1,key+' matches the inspector (panel '+actual[key]+', inspector '+expected[key]+')');
+ assert.equal(await inspector.evaluate(el=>el.inert),true);
+ assert.equal(await inspector.evaluate(el=>{
+  const target=el.querySelector('button');
+  target.focus();
+  return el.contains(document.activeElement);
+ }),false);
+ assert.equal(await inspector.evaluate(el=>{
+  const {x,y,width,height}=el.getBoundingClientRect();
+  return el.contains(document.elementFromPoint(x+width/2,y+height/2));
+ }),false);
+}
 const registrationPath='specs/registration/spec.md';
 const scenarioTitle='Scenario: Duplicate email';
 const scenarioRule='The system SHALL NOT create a second account for the existing email.';
@@ -33,6 +58,7 @@ try{
  const originalPlan={path:'openspec/changes/improve/proposal.md',text:'# vLLM proposal'};
  const filesSaved=[originalPlan,{path:'openspec/changes/discard/proposal.md',text:'# Discarded draft'}];
  let removeRequests=0;
+ const {promise:planRelease,resolve:releasePlan}=Promise.withResolvers();
  const prompt=createPromptBuilder({
   adapter:{
    listChanges:async()=>['improve','discard'],
@@ -59,6 +85,7 @@ try{
     return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
    }
    assert.equal(change,'add-next-feature');
+   await planRelease;
    assert.equal(request,'Describe the next feature.');
    for (const name of ['design.md','architecture.md']) {
     await onDraft({path:'openspec/changes/'+change+'/'+name,text:'# '+name});
@@ -140,6 +167,11 @@ try{
  assert.equal(await fallbackNode('pending:new').count(),1);
  assert.equal(await fallbackNode('change:2026-01-01-retired').count(),0);
  await fallbackNode('change:improve').click();
+ await page.setViewportSize({width:360,height:720});
+ await promptLauncher(page).click();
+ await assertInspectorOverlay(page,fallbackInspector);
+ await promptClose(page).click();
+ await page.setViewportSize({width:1440,height:900});
  await fallbackInspector.getByRole('button',{name:'Open block',exact:true}).click();
  await fallbackInspector.getByText('1 / 2 tasks completed').waitFor();
  await backToArchitecture.click();
@@ -216,12 +248,19 @@ try{
  await page.getByRole('status').filter({hasText:'Server reachable. Model fixture-model is available.'}).waitFor();
  const composer=page.getByRole('region',{name:'Prompt Builder'});
  const canvas=page.getByRole('region',{name:'Architecture workspace'});
- await composer.waitFor();
- await canvas.waitFor();
- const canvasBounds=await canvas.boundingBox();
- const composerBounds=await composer.boundingBox();
- assert.ok(canvasBounds.x+canvasBounds.width<=composerBounds.x+1,'The composer sits beside the architecture canvas');
- assert.equal(await page.getByRole('button',{name:'Hide Prompt Builder'}).getAttribute('aria-expanded'),'true');
+ const launcher=promptLauncher(page);
+ await composer.waitFor({state:'hidden'});
+ assert.equal(await promptPanel(page).getAttribute('hidden'),'');
+ assert.equal(await launcher.getAttribute('aria-expanded'),'false');
+ const selectedHeading=await fallbackInspector.locator('h2').textContent();
+ const originalGraph=await graphGeometry(page);
+ const workflowCalls=await page.evaluate(()=>window.sent.filter(m=>m.type==='prompt').length);
+ await launcher.press('Enter');
+ await assertInspectorOverlay(page,fallbackInspector);
+ assert.equal(await launcher.getAttribute('aria-expanded'),'true');
+ assert.ok(await promptClose(page).evaluate(el=>el===document.activeElement));
+ assert.deepEqual(await graphGeometry(page),originalGraph);
+ assert.equal(await page.evaluate(()=>window.sent.filter(m=>m.type==='prompt').length),workflowCalls);
  await page.getByLabel('OpenSpec change').selectOption('improve');
  await page.getByRole('button',{name:'Codex',exact:true}).click();
  await page.getByText('API connection',{exact:true}).waitFor({state:'detached'});
@@ -246,12 +285,16 @@ try{
  await page.getByLabel('Your request').fill('Cancel this plan.');
  await page.getByRole('button',{name:'Generate Plan'}).click();
  await page.getByRole('status').filter({hasText:'Drafting proposal.md'}).waitFor();
- await page.getByRole('button',{name:'Hide Prompt Builder'}).click();
+ const pendingGraph=await graphGeometry(page);
+ await page.getByRole('button',{name:'Cancel Generation'}).press('Escape');
  await composer.waitFor({state:'hidden'});
- assert.ok((await canvas.boundingBox()).width>canvasBounds.width,'Hiding the sidebar expands the canvas');
+ assert.ok(await launcher.evaluate(el=>el===document.activeElement));
+ assert.equal(await fallbackInspector.locator('h2').textContent(),selectedHeading);
+ assert.equal(await fallbackInspector.evaluate(el=>el.inert),false);
+ assert.deepEqual(await graphGeometry(page),pendingGraph);
  await canvas.getByRole('button',{name:'Back to architecture',exact:true}).waitFor();
  await page.getByText('API connection',{exact:true}).waitFor();
- await page.getByRole('button',{name:'Show Prompt Builder'}).click();
+ await launcher.click();
  await composer.waitFor();
  assert.equal(await page.getByLabel('Your request').inputValue(),'Cancel this plan.');
  assert.equal(await page.getByLabel('OpenSpec change').inputValue(),'improve');
@@ -267,6 +310,12 @@ try{
  await page.getByRole('button',{name:'Create Change',exact:true}).click();
  await page.waitForFunction(()=>Array.from(document.querySelectorAll('select')).some(select=>select.value==='add-next-feature'));
  await page.getByRole('button',{name:'Generate Plan'}).click();
+ await page.getByRole('status').filter({hasText:'Drafting proposal.md'}).waitFor();
+ await promptClose(page).click();
+ assert.ok(await launcher.evaluate(el=>el===document.activeElement));
+ releasePlan();
+ await page.waitForFunction(()=>document.querySelector('#prompt-panel[hidden]')?.textContent.includes('Plan files ready for review.'));
+ await launcher.click();
  await page.getByRole('status').filter({hasText:'Plan files ready for review.'}).waitFor();
  await page.getByLabel('Plan file').selectOption({label:'architecture.md'});
  assert.equal(await page.getByRole('textbox',{name:'Plan draft'}).inputValue(),'# architecture.md');
@@ -312,6 +361,7 @@ try{
  console.log('PASS: Prompt Builder, generation, Codex handoff, apply, archive, and confirmed removal');
  assert.deepEqual(errors,[]);
  console.log('PASS: OpenSpec-only review, nested rules, exact source ranges, references and change deltas');
+ await testPackagedWorkflow(browser);
 }finally{await browser.close();}
 
 const {snapshotWorkspace}=await import('../extension/workspace-snapshot.cjs');
@@ -356,7 +406,6 @@ try {
   }});
  },{dogfood,proposed,evidence});
  await page.goto('http://preview.test/');
- await page.getByRole('button',{name:'Hide Prompt Builder'}).click();
  const save=name=>page.screenshot({path:'artifacts/'+name+'.png'});
  const node=id=>page.locator('.react-flow__node[data-id="'+id+'"]');
  const inspector=page.locator('.nested-inspector');
@@ -379,6 +428,29 @@ try {
  await save('13-manifest-overview');
  await node('markdown-parser').click();
  await inspector.getByRole('heading',{name:'Markdown parser',exact:true}).waitFor();
+ const manifestGraph=await graphGeometry(page);
+ await promptLauncher(page).click();
+ await assertInspectorOverlay(page,inspector);
+ assert.deepEqual(await graphGeometry(page),manifestGraph);
+ await promptClose(page).click();
+ assert.equal(await inspector.getByRole('heading',{name:'Markdown parser',exact:true}).count(),1);
+ assert.deepEqual(await graphGeometry(page),manifestGraph);
+ const wideViewport=page.viewportSize();
+ await page.setViewportSize({width:360,height:720});
+ await promptLauncher(page).click();
+ await assertInspectorOverlay(page,inspector);
+ const narrowPanel=await promptPanel(page).boundingBox();
+ const narrowGraph=await page.locator('.react-flow').boundingBox();
+ assert.ok(narrowPanel.y>=narrowGraph.y+narrowGraph.height-1);
+ assert.ok(narrowPanel.x>=0 && narrowPanel.x+narrowPanel.width<=360 && narrowPanel.y+narrowPanel.height<=720);
+ const scroller=promptPanel(page).locator('.prompt-builder');
+ assert.ok(await scroller.evaluate(el=>{
+  el.scrollTop=el.scrollHeight;
+  return el.scrollTop>0 && el.scrollWidth===el.clientWidth;
+ }));
+ await promptClose(page).click();
+ await page.setViewportSize(wideViewport);
+
  await canvasEdges.first().waitFor();
  assert.ok(await canvasEdges.count()<totalEdges);
  assert.ok(await canvasEdges.evaluateAll(edges=>edges.every(edge=>edge.getAttribute('aria-label')?.includes('Markdown parser'))));
@@ -505,6 +577,17 @@ try {
  assert.equal(await canvasEdges.count(),0);
  await page.getByRole('button',{name:'Hide inspector'}).click();
  await inspector.waitFor({state:'detached'});
+ const hiddenInspectorGraph=await graphGeometry(page);
+ await promptLauncher(page).click();
+ const fallback=await promptPanel(page).boundingBox();
+ const available=await page.locator('.ide-workbench').boundingBox();
+ assert.ok(fallback.x>available.x && fallback.x+fallback.width<=available.x+available.width);
+ assert.ok(fallback.y>=available.y && fallback.y+fallback.height<=available.y+available.height);
+ assert.deepEqual(await graphGeometry(page),hiddenInspectorGraph);
+ await promptClose(page).press('Escape');
+ assert.equal(await inspector.count(),0);
+ assert.deepEqual(await graphGeometry(page),hiddenInspectorGraph);
+
  await page.evaluate(()=>{window.snapshot={revision:5,manifestError:'architecture/architecture.yaml — architecture.version: unsupported version'};window.deliver();});
  await page.getByRole('alert').getByText(/unsupported version/).waitFor();
  assert.equal(await page.locator('.react-flow__node').count(),0);

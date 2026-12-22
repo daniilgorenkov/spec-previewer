@@ -101,3 +101,14 @@ test('bounds draft requests and disables thinking for a Qwen template',async()=>
     timeout:70000,signal,body:{max_tokens:3000,chat_template_kwargs:{enable_thinking:false}},
   });
 });
+
+test('readiness verifies a configured model against the local server',async()=>{
+  const {resolveInferenceTarget} = await import('../extension/vllm-client.cjs');
+  const exchange = async url=>{
+    expect(url.pathname).toBe('/v1/models');
+    return {data:[{id:'served'}]};
+  };
+  const settings = {baseUrl:'http://127.0.0.1:8000/v1',verifyModel:true};
+  await expect(resolveInferenceTarget({...settings,model:'missing'},exchange)).rejects.toThrow('does not advertise missing');
+  await expect(resolveInferenceTarget({...settings,model:'served'},exchange)).resolves.toMatchObject({model:'served'});
+});

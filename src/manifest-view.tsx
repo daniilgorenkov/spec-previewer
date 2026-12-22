@@ -4,7 +4,7 @@ import { ReactFlow, Background, Controls, MiniMap, Handle, BaseEdge, MarkerType,
 import { arrangeSubsystem, NODE_WIDTH, NODE_HEIGHT, type Point } from './architecture-layout';
 import { routeArchitectureEdge, type CardBounds } from './architecture-routing';
 import { useArchitectureLayout } from './use-architecture-layout';
-import { NestedExplorer } from './nested-explorer';
+import { NestedExplorer, type InspectorProps } from './nested-explorer';
 import type { Evidence, ArchitectureRelation } from './architecture-contract';
 import { architectureNeighborhood, type ManifestWorkspace } from './manifest-workspace';
 import type { ProjectFiles } from './openspec';
@@ -13,6 +13,7 @@ import type { SourceRef } from './graph';
 export type EvidenceReply = {text?:string;error?:string};
 type Props = {
   model:ManifestWorkspace;
+  inspectorProps?:InspectorProps;
   files:ProjectFiles;
   onReveal:(source:SourceRef)=>void;
   onEvidence:(ref:Evidence)=>void;
@@ -81,7 +82,7 @@ function facing(source:Point, target:Point) {
 }
 
 export function ManifestView(props:Props) {
-  const {model,files,onReveal} = props;
+  const {model,files,onReveal,inspectorProps} = props;
   const [focus,setFocus] = useState<string>();
   const [selected,setSelected] = useState<string>();
   const [edgeIds,setEdgeIds] = useState<string[]>([]);
@@ -221,7 +222,7 @@ export function ManifestView(props:Props) {
 
   if (nested) return <section className="nested-workspace"><nav className="nested-breadcrumbs">
     <button onClick={()=>setNested(undefined)}>Back to architecture</button>
-  </nav><NestedExplorer files={files} initialFocus={nested} onReveal={source=>onReveal({...source,path:'openspec/'+source.path})}/></section>;
+  </nav><NestedExplorer inspectorProps={inspectorProps} files={files} initialFocus={nested} onReveal={source=>onReveal({...source,path:'openspec/'+source.path})}/></section>;
 
   const coverage = model.coverage;
   return <section className="nested-workspace">
@@ -290,7 +291,7 @@ export function ManifestView(props:Props) {
               className="architecture-minimap"/>}
           </ReactFlow>}
       </div>
-      {inspector && <aside className="nested-inspector">
+      {inspector && <aside className="nested-inspector" {...inspectorProps}>
         {detail ? <>
           <small>{detail.origin}</small><h2>{detail.name}</h2><p>{detail.description}</p>
           {detail.id!==parent?.id && <p>{layout?.score.get(detail.id)??0} connected modules reachable in this view</p>}

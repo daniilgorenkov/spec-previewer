@@ -68,3 +68,15 @@ test('rejects unfinished fences and competing owners',()=>{
   expect(()=>composeSpecArchitecture(undefined,conflict,'declared')).toThrow(
     /openspec\/specs\/b\/spec.md:1.*conflicting operations.*openspec\/specs\/a\/spec.md:1/);
 });
+
+test.each([
+  ['## Purpose\n\n', '', 'top-level'],
+  ['## Requirements\n\n### Requirement: A\n\n','> ', 'top-level'],
+  ['## Requirements\n\n### Requirement: A\n\n','', 'Unclosed'],
+])('strict verification reports misplaced or unclosed architecture at source lines', (intro,prefix,error)=>{
+  const yaml = 'version: 1\naffects: [a]';
+  const contents = error==='Unclosed' ? '~~~yaml architecture\n'+yaml : fence(yaml);
+  const {current: declarations} = readSpecArchitecture({[path]:intro+contents.split('\n').map(line=>prefix+line).join('\n')},true);
+  expect(declarations[0].ref.startLine).toBe(intro.split('\n').length);
+  expect(declarations[0].error).toContain(error);
+});

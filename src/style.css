@@ -47,7 +47,7 @@ button.primary {background:#29476a;border-color:#5284b9}
 .architecture-filters{padding:7px 14px;border-bottom:1px solid #35445a}.architecture-filters summary{cursor:pointer}.architecture-filters .architecture-toolbar{border:0;padding:8px 0}
 .architecture-legend{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:11px}.architecture-legend i{width:9px;height:9px;border-radius:2px;display:inline-block}
 
-.architecture-inspector-hidden{grid-template-columns:minmax(0,1fr)}
+.architecture-inspector-hidden{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
 .nested-inspector details{margin:8px 0;overflow-wrap:anywhere}
 .nested-inspector details summary{cursor:pointer}
 .nested-inspector article{margin:8px 0;overflow-wrap:anywhere}
@@ -79,6 +79,7 @@ button.primary {background:#29476a;border-color:#5284b9}
 .prompt-composer summary{cursor:pointer;color:#a2aec1}
 .prompt-composer details .prompt-field,.prompt-composer details .actions{margin-top:8px}
 .prompt-composer .warning{padding:0}
+.prompt-error{white-space:pre-wrap;overflow-wrap:anywhere}
 
 .prompt-result{display:grid;gap:8px}
 .prompt-result h3{margin:0;font-size:16px}
@@ -95,16 +96,17 @@ button.primary {background:#29476a;border-color:#5284b9}
 .module-search-results{display:flex;flex-wrap:wrap;gap:8px;max-height:150px;overflow:auto;padding:8px 14px;border-bottom:1px solid #35445a}
 .module-search-results button{display:grid;gap:3px;text-align:left}
 
-.ide-workbench{display:flex;position:relative;flex:1;min-height:0;min-width:0;overflow:hidden}
+.ide-workbench{display:flex;flex-direction:column;position:relative;flex:1;min-height:0;min-width:0;overflow:hidden}
 .ide-canvas{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:hidden}
-.prompt-sidebar{flex:0 0 clamp(300px,32vw,480px);min-height:0;min-width:0;background:#161d28;border-left:1px solid #35445a}
-.prompt-sidebar:not([hidden]){display:flex}
-.prompt-sidebar[hidden]{display:none}
-.prompt-rail{flex:0 0 42px;border-left:1px solid #35445a;background:#161d28;display:flex;justify-content:center;align-items:flex-start;padding:8px 4px;z-index:2}
-.prompt-bookmark{display:flex;flex-direction:column;align-items:center;gap:8px;padding:8px 5px}
-.prompt-bookmark[aria-expanded=true]{background:#29476a;border-color:#5284b9}
-.prompt-bookmark-icon{width:11px;height:15px;background:currentColor;clip-path:polygon(0 0,100% 0,100% 100%,50% 70%,0 100%)}
-.prompt-bookmark-label{writing-mode:vertical-rl;font-size:12px}
-@media(max-width:900px){
-  .prompt-sidebar{position:absolute;inset:0 42px 0 auto;width:min(400px,calc(100% - 42px));z-index:1;box-shadow:-8px 0 20px #080c1466}
+.canvas-controls{justify-content:flex-end;flex:none;padding:4px 12px}
+.canvas-controls button,.prompt-panel-controls button{font-size:20px;line-height:1;padding:4px 10px}
+.canvas-controls button[aria-expanded=true]{background:#29476a;border-color:#5284b9}
+.prompt-panel{position:absolute;inset:0 0 0 max(0px,100% - clamp(280px,34%,480px));z-index:10;
+  border:1px solid #35445a;box-shadow:-8px 0 20px #080c1466}
+.prompt-panel[hidden]{display:none}
+.prompt-panel-controls{display:flex;justify-content:flex-end;flex:none;padding:6px;border-bottom:1px solid #35445a}
+.prompt-builder{overflow-wrap:anywhere}
+.prompt-composer > *{min-width:0}
+@media(max-width:760px){
+  .prompt-panel{inset:max(0px,min(50%,100% - 180px)) 0 0}
 }

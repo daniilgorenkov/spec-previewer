@@ -3,7 +3,11 @@ import { MAX_PROMPT_INPUT } from './prompt-composer';
 import type { ModelConnection } from './vllm-connection';
 
 export type WorkflowProvider = 'codex'|'claude'|'opencode'|'api';
-type Action = 'loadTemplate'|'saveTemplate'|'resetTemplate'|'listChanges'|'createChange'|'copyDraft'|'generatePlan'|'listPlanFiles'|'applyChange'|'archiveChange'|'removeChange'|'draftWithAgent';
+type Preparation = {root:string;scaffold:string[];setup:{action:string;ready:boolean;message?:string}[];changes?:string[]};
+type Verification = {root:string;change?:string;status:'empty'|'passed'|'failed';declarationCount?:number;
+  diagnostics:{severity:'pending'|'error';phase:string;message:string}[]};
+
+type Action = 'prepareEnvironment'|'verifyArchitecture'|'loadTemplate'|'saveTemplate'|'resetTemplate'|'listChanges'|'createChange'|'copyDraft'|'generatePlan'|'listPlanFiles'|'applyChange'|'archiveChange'|'removeChange'|'draftWithAgent';
 type PlanProgress = {phase:'status'|'drafting';files:string[];completed:number};
 
 export function PromptBuilder({postMessage,connection,provider}:{
@@ -25,6 +29,8 @@ export function PromptBuilder({postMessage,connection,provider}:{
   const [canceling,setCanceling] = useState(false);
   const [error,setError] = useState('');
   const [status,setStatus] = useState('');
+  const [preparation,setPreparation] = useState<Preparation>();
+  const [verification,setVerification] = useState<Verification>();
   const requestId = useRef(0);
 
   const send = useCallback((action:Action,fields:object={})=>{
@@ -55,6 +61,13 @@ export function PromptBuilder({postMessage,connection,provider}:{
         return;
       }
       switch (reply.action as Action) {
+        case 'prepareEnvironment':
+          setPreparation(reply.value);
+          if (reply.value.changes) setChanges(reply.value.changes);
+          break;
+        case 'verifyArchitecture':
+          setVerification(reply.value);
+          break;
         case 'loadTemplate':
           setTemplate(reply.value);
           send('listChanges');
@@ -95,7 +108,8 @@ export function PromptBuilder({postMessage,connection,provider}:{
           setChange('');
           setPlan([]);
           setPlanPath('');
-          setStatus(reply.value.message);
+          if (reply.value.error) setError(reply.value.error);
+          else setStatus(reply.value.message);
           break;
         case 'copyDraft':
           setStatus('Draft copied.');
@@ -132,6 +146,35 @@ export function PromptBuilder({postMessage,connection,provider}:{
       else send('draftWithAgent',{change,provider,request,includeArchitecture,template});
     }}>
       <h2>Prompt Builder</h2>
+      <div className="prompt-controls">
+        <button type="button" disabled={!!pending} onClick={()=>{
+          setPreparation(undefined);
+          send('prepareEnvironment',{provider,...(usesApi?{connection}:{})});
+        }}>Prepare Environment</button>
+        <button type="button" disabled={!!pending} onClick={()=>{
+          setVerification(undefined);
+          send('verifyArchitecture',{change});
+        }}>Verify Architecture</button>
+      </div>
+      {preparation && <section aria-label="Environment readiness" role="status">
+        <p>{preparation.root}</p>
+        <ul>
+          {preparation.scaffold.map(message=><li key={message}>{message}</li>)}
+          {preparation.setup.map(item=><li key={item.action}>{item.action} · {item.message ?? (item.ready?'Ready':'Unavailable')}</li>)}
+        </ul>
+      </section>}
+      {verification && <section aria-label="Architecture verification" role="status">
+        <p>{verification.root}{verification.change ? ' · '+verification.change : ''}</p>
+        <p>{verification.status==='empty' ? 'No architecture to verify.' :
+          verification.status==='passed' ? 'Architecture verification passed.' : 'Architecture verification failed.'}</p>
+        {verification.change && verification.declarationCount!==undefined && <p>{verification.declarationCount ? verification.declarationCount+' architecture declaration(s)' :
+          'The selected change has no architecture declarations.'}</p>}
+        {!!verification.diagnostics.length && <ul>
+          {verification.diagnostics.map(({severity,phase,message},index)=><li key={index}>
+            {severity==='pending'?'Pending':'Error'} · {phase} · {message}
+          </li>)}
+        </ul>}
+      </section>}
       <div className="prompt-controls">
         <button type="button" disabled={!!pending} aria-expanded={creating} onClick={()=>{
           setCreating(!creating);
@@ -206,7 +249,7 @@ export function PromptBuilder({postMessage,connection,provider}:{
         </>}
       </div>
       {(pending || status) && <div role="status">{generating ? canceling ? 'Canceling generation…' : progressText : pending ? 'Working…' : status}</div>}
-      {error && <div role="alert" className="warning">{error}</div>}
+      {error && <div role="alert" className="warning prompt-error">{error}</div>}
       {!!plan.length && <section className="prompt-result" aria-label="Plan drafts">
         <h3>Plan drafts</h3>
         <label className="prompt-field">Plan file

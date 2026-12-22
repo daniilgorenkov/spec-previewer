@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArchitectureView } from './architecture-view';
 import { PromptBuilder, type WorkflowProvider } from './prompt-builder';
@@ -19,7 +19,45 @@ const providers = {codex:'Codex',claude:'Claude Code',opencode:'OpenCode',api:'A
 type Snapshot = {revision:number; files?:ProjectFiles; contract?:ArchitectureContract; documents?:Record<string,BoundDocument>; diagnostics?:string[]; manifestError?:string; architectureChanges?:string[]; previewChange?:string; previewApplied?:boolean; canCreateArchitecture?:boolean};
 
 function App() {
-  const [showPrompt,setShowPrompt] = useState(true);
+  const [showPrompt,setShowPrompt] = useState(false);
+  const [inspector,setInspector] = useState<HTMLElement|null>(null);
+  const workbench = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  const launcher = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const inspectorProps = {ref:setInspector,inert:showPrompt};
+
+  useLayoutEffect(()=>{
+    const surface = workbench.current;
+    const overlay = panel.current;
+    if (!showPrompt || !surface || !overlay) return;
+
+    const position = ()=>{
+      const bounds = surface.getBoundingClientRect();
+      const target = inspector?.getBoundingClientRect();
+      overlay.style.inset = target && target.height >= 48
+        ? `${target.top-bounds.top}px ${bounds.right-target.right}px ${bounds.bottom-target.bottom}px ${target.left-bounds.left}px`
+        : '';
+    };
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(surface);
+    if (inspector) {
+      observer.observe(inspector);
+      const grid = inspector.parentElement;
+      if (grid) observer.observe(grid);
+    }
+    return ()=>observer.disconnect();
+  },[showPrompt,inspector]);
+
+  useLayoutEffect(()=>{
+    if (showPrompt) closeButton.current?.focus({preventScroll:true});
+  },[showPrompt]);
+
+  const closePrompt = ()=>{
+    setShowPrompt(false);
+    launcher.current?.focus();
+  };
   const [provider,setProvider] = useState<WorkflowProvider>('api');
   const [connection,setConnection] = useState<ModelConnection>({baseUrl:'',model:'',token:''});
   const [connectionResult,setConnectionResult] = useState<{message:string;error?:boolean}>();
@@ -85,8 +123,12 @@ function App() {
         setConnectionResult(undefined);
         postPromptMessage({type:'prompt',action:'checkConnection',requestId:--connectionRequest.current,connection});
       }}/>}
-    <div className="ide-workbench">
-      <section className="ide-canvas" aria-label="Architecture workspace">
+    <section className="ide-canvas" aria-label="Architecture workspace">
+      <div className="architecture-toolbar canvas-controls">
+        <button ref={launcher} type="button" aria-label="Open Prompt Builder" aria-controls="prompt-panel"
+          aria-expanded={showPrompt} onClick={()=>showPrompt ? closeButton.current?.focus() : setShowPrompt(true)}>+</button>
+      </div>
+      <div className="ide-workbench" ref={workbench}>
         {snapshot?.canCreateArchitecture && <div className="architecture-toolbar">
           <button type="button" className="primary" disabled={creatingArchitecture} onClick={()=>{
             setCreatingArchitecture(true);
@@ -107,22 +149,24 @@ function App() {
         {(openSpecDiagnostic ? [...notes,openSpecDiagnostic] : notes).map(message=><div role="alert" className="warning" key={message}>{message}</div>)}
         {diagnostic ? null : result?.model ? <ManifestView model={result.model} files={snapshot?.files??{}} onReveal={reveal}
           onEvidence={(ref:Evidence)=>send('evidence',{ref,key:evidenceKey(ref)})} onRevealEvidence={source=>send('revealEvidence',{source})}
-          evidence={currentEvidence}/> : snapshot?.files && Object.keys(snapshot.files).length ?
-          <ArchitectureView files={snapshot.files} onReveal={source=>reveal({...source,path:'openspec/'+source.path})}/> :
+          evidence={currentEvidence} inspectorProps={inspectorProps}/> : snapshot?.files && Object.keys(snapshot.files).length ?
+          <ArchitectureView inspectorProps={inspectorProps} files={snapshot.files} onReveal={source=>reveal({...source,path:'openspec/'+source.path})}/> :
           snapshot?.canCreateArchitecture ? null :
           <p className="warning">{snapshot?'No architecture manifest or supported OpenSpec files found.':'Reading workspace…'}</p>}
-      </section>
-      <aside className="prompt-sidebar" id="prompt-sidebar" hidden={!showPrompt}>
-        <PromptBuilder postMessage={postPromptMessage} connection={connection} provider={provider}/>
-      </aside>
-      <div className="prompt-rail">
-        <button className="prompt-bookmark" type="button" aria-controls="prompt-sidebar" aria-expanded={showPrompt}
-          aria-label={showPrompt?'Hide Prompt Builder':'Show Prompt Builder'} onClick={()=>setShowPrompt(open=>!open)}>
-          <span className="prompt-bookmark-icon" aria-hidden="true"/>
-          <span className="prompt-bookmark-label">Prompt Builder</span>
-        </button>
+        <aside className="prompt-panel" id="prompt-panel" ref={panel} hidden={!showPrompt}
+          onKeyDown={event=>{
+            if (event.key==='Escape' && !event.defaultPrevented) {
+              event.preventDefault();
+              closePrompt();
+            }
+          }}>
+          <div className="prompt-panel-controls">
+            <button type="button" ref={closeButton} aria-label="Close Prompt Builder" onClick={closePrompt}>×</button>
+          </div>
+          <PromptBuilder postMessage={postPromptMessage} connection={connection} provider={provider}/>
+        </aside>
       </div>
-    </div>
+    </section>
   </main>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

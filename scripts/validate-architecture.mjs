@@ -1,61 +1,18 @@
-import { realpath } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArchitecture, specificationCoverage } from '../src/architecture-contract.ts';
 import { parseSpec } from '../src/parser.ts';
-import workspace from '../extension/workspace-files.cjs';
-import snapshotLoader from '../extension/workspace-snapshot.cjs';
 import { readSpecArchitecture, composeSpecArchitecture } from '../src/spec-architecture.ts';
+import verifier from '../extension/architecture-verifier.cjs';
 
 export async function checkArchitecture(folder) {
-  const root = await realpath(folder);
-  const errors = [];
-  const {contract,manifestError,diagnostics=[]} = await snapshotLoader.snapshotWorkspace(root,
-    {parseArchitecture,readSpecArchitecture,composeSpecArchitecture});
-  const structural = [...diagnostics];
-  if (manifestError) structural.push(manifestError);
-  if (!contract) {
-    if (!structural.length) structural.push('No architecture manifest or applied declarations found.');
-    return {structural,errors,unresolved:[]};
-  }
-  const texts = new Map();
-  function read(path) {
-    if (!texts.has(path)) texts.set(path,workspace.readWorkspaceFile(root,path));
-    return texts.get(path);
-  }
-  async function check(label, run) {
-    try { await run(); }
-    catch (error) { errors.push(label + ' — ' + error.message); }
-  }
-  const unresolved = [];
-  for (const module of contract.modules) {
-    for (const binding of module.implementation) {
-      await check(module.id + ' implementation ' + binding.path,()=>workspace.resolveWorkspacePath(root,binding.path,binding.kind));
-    }
-    for (const binding of module.specs) {
-      const label = module.id + ' specification ' + binding.path + (binding.anchor ? '#'+binding.anchor : '');
-      await check(label,async()=>{
-        try {
-          const {text} = await read(binding.path);
-          if (binding.anchor !== undefined && /\.(?:md|markdown)$/i.test(binding.path) &&
-              !parseSpec(text,binding.path).sections.some(section=>section.depth>0&&section.anchor===binding.anchor)) {
-            throw new Error('Markdown heading anchor does not exist.');
-          }
-        } catch (error) {
-          unresolved.push(label);
-          throw error;
-        }
-      });
-    }
-  }
-  for (const record of [...contract.modules,...contract.relations]) {
-    for (const evidence of record.evidence) {
-      await check(record.id + ' evidence ' + evidence.path,async()=>{
-        const {text} = await read(evidence.path);
-        workspace.evidenceRange(text,evidence.startLine,evidence.endLine);
-      });
-    }
-  }
-  return {structural,errors,unresolved,coverage:specificationCoverage(contract)};
+  const {diagnostics,status,coverage} = await verifier.verifyArchitecture(folder,
+    {parseArchitecture,readSpecArchitecture,composeSpecArchitecture,parseSpec,specificationCoverage},{legacy:true});
+  const structural = diagnostics.filter(item=>!item.id).map(item=>item.message);
+  if (status==='empty') structural.push('No architecture manifest or applied declarations found.');
+  const references = diagnostics.filter(item=>item.id);
+  return {structural,errors:references.map(item=>item.message),
+    unresolved:references.filter(item=>item.message.startsWith(item.id+' specification '))
+      .map(item=>item.message.split(' — ')[0]),coverage};
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

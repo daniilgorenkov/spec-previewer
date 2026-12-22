@@ -1,9 +1,8 @@
+# architecture-aware-prompt-builder Specification
+
 ## Purpose
-
 Generate prompts for external coding agents that preserve OpenSpec artifact requirements and explain the current project architecture.
-
-## ADDED Requirements
-
+## Requirements
 ### Requirement: Generate a prompt from local OpenSpec instructions
 
 The workspace SHALL discover active changes and available artifacts through the local OpenSpec CLI. It SHALL preserve the native artifact instructions and metadata and combine them with the user’s request. It SHALL provide a plan preview and allow copying a reviewed draft.
@@ -18,6 +17,12 @@ The workspace SHALL discover active changes and available artifacts through the 
 
 - **WHEN** the user configures an absolute path to the OpenSpec executable in their editor settings
 - **THEN** the builder uses it to discover changes and retrieve instructions.
+
+#### Scenario: OpenSpec is installed through NVM
+
+- **WHEN** a desktop editor on Linux or macOS starts without the shell's NVM path
+- **THEN** the host can use the installed NVM OpenSpec CLI and its adjacent Node runtime to create the first change in an initialized project
+- **AND** CLI workflow terminals can use the same OpenSpec installation.
 
 #### Scenario: OpenSpec is unavailable
 
@@ -74,12 +79,34 @@ The builder SHALL submit the composed prompt to a local vLLM endpoint when the u
 
 ### Requirement: Keep the composer beside the canvas
 
-The workspace SHALL open Prompt Builder in a right-hand sidebar alongside the architecture canvas by default. A bookmark control SHALL hide and reopen the sidebar while preserving the composer state.
+The IDE workspace SHALL show a `+` button in the canvas controls with the accessible name **Open Prompt Builder**. Prompt Builder SHALL start closed and SHALL open as a dismissible panel over the inspector area. The panel SHALL provide the full existing Prompt Builder workflow. The canvas SHALL remain visible and interactive without resizing when the panel opens or closes.
 
-#### Scenario: Temporarily hide the composer
+#### Scenario: Open Prompt Builder from the canvas
 
-- **WHEN** a user hides and reopens Prompt Builder with the bookmark
-- **THEN** the architecture canvas stays available and the composer retains its request and selected change.
+- **WHEN** a user opens the IDE workspace and activates the `+` button by pointer or keyboard
+- **THEN** the full Prompt Builder opens over the inspector and keyboard focus moves into the panel
+- **AND** opening it leaves workflow actions for the user to initiate.
+
+#### Scenario: Dismiss and reopen Prompt Builder
+
+- **WHEN** a user dismisses the panel using its close control or Escape while focus is inside the panel
+- **THEN** focus returns to the `+` button and the inspector resumes its prior visibility and selection
+- **AND** reopening restores the builder's working state, including the current request, selected change, and any plan results.
+
+#### Scenario: Open without a visible inspector
+
+- **WHEN** a user activates the `+` button with the inspector hidden or before an architecture has been set up
+- **THEN** the builder opens over the area where the inspector would appear and closing it preserves the prior canvas state.
+
+#### Scenario: Use Prompt Builder in a narrow Webview
+
+- **WHEN** the user opens the panel at a narrow Webview width
+- **THEN** the panel fits within the Webview and the user can scroll its contents and reach the close control.
+
+```yaml architecture
+version: 1
+affects: [ide-webview, architecture-canvas, prompt-builder]
+```
 
 ### Requirement: Save and review generated plan artifacts
 
@@ -93,7 +120,7 @@ The builder SHALL save each completed draft inside the active change and allow u
 
 ### Requirement: Apply and archive an OpenSpec change
 
-The builder SHALL let the user launch the OpenSpec apply skill after native apply checks and supply the architecture rules to the implementation session. It SHALL offer a confirmed archive action that uses the native archive workflow and the user's spec-sync choice.
+The builder SHALL let the user launch the OpenSpec apply skill after native apply checks and supply the architecture rules to the implementation session. It SHALL offer a confirmed archive action that uses the native archive workflow and the user's spec-sync choice, then records the archive in one local Git commit on the branch checked out for that operation.
 
 #### Scenario: Apply a reviewed change
 
@@ -103,7 +130,43 @@ The builder SHALL let the user launch the OpenSpec apply skill after native appl
 #### Scenario: Archive with spec sync
 
 - **WHEN** the user confirms archiving with spec sync
-- **THEN** OpenSpec updates the current specs and moves the active change to the archive.
+- **THEN** OpenSpec updates the current specs and moves the active change to the archive
+- **AND** the extension commits the archive move and the current spec changes made by that operation, with the original OpenSpec change ID as the commit subject
+- **AND** the extension reports the archive location, branch, and commit ID.
+
+#### Scenario: Archive without spec sync
+
+- **WHEN** the user confirms archiving without spec sync or the change has no delta specs
+- **THEN** the extension commits only the archive move on the current branch using the same subject convention
+- **AND** unrelated staged and working-tree changes are preserved in either archive mode.
+
+#### Scenario: Archive artifacts match Git ignore rules
+
+- **WHEN** a Git ignore rule matches an OpenSpec planning artifact in the selected archive or a current spec updated by sync
+- **THEN** the confirmation identifies the otherwise ignored OpenSpec paths that will be included
+- **AND** other ignored files remain outside the commit.
+
+#### Scenario: Cancel archiving
+
+- **WHEN** the user dismisses the confirmation, which identifies the target branch and the planned commit
+- **THEN** neither the archive nor the Git commit runs.
+
+#### Scenario: Block archiving when Git cannot proceed
+
+- **WHEN** Git or a writable working repository is unavailable, HEAD is detached, author identity is missing, a conflicting Git operation is in progress, or existing changes overlap the intended commit in a way that prevents isolating it
+- **THEN** the extension reports how to resolve the blocker before it runs native archive
+- **AND** the change stays active and the branch and user changes are preserved.
+
+#### Scenario: Git fails after OpenSpec archives the change
+
+- **WHEN** native archive succeeds but the Git commit fails or the checked-out branch changes before the commit
+- **THEN** the extension reports that the change was archived without a commit, with the archive path, intended branch, affected paths, and recovery guidance
+- **AND** the archived files, synced specs, and unrelated user changes remain available.
+
+```yaml architecture
+version: 1
+affects: [ide-host, ide-webview, prompt-builder, openspec-cli, openspec-apply-runner, git-cli]
+```
 
 ### Requirement: Remove an OpenSpec change
 
@@ -294,3 +357,4 @@ relations:
   - {id: ide-host-to-prompt-architecture-context, source: ide-host, target: prompt-architecture-context, type: calls}
   - {id: openspec-cli-to-workspace-files, source: openspec-cli, target: workspace-files, type: calls}
 ```
+

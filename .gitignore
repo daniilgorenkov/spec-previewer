@@ -17,3 +17,7 @@ extension/generated/
 !/openspec/changes/ide-only-migration/**/*.md
 !/openspec/changes/archive/2026-12-21-*/**/*.md
 !/openspec/specs/ide-workspace/spec.md
+!/openspec/specs/architecture-aware-prompt-builder/spec.md
+!/openspec/changes/new-interface/proposal.md
+!/openspec/changes/new-interface/design.md
+!/openspec/changes/new-interface/specs/architecture-aware-prompt-builder/spec.md

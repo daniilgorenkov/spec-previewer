@@ -13,7 +13,7 @@ async function readApplySkill(root) {
     try { return (await readWorkspaceFile(root,directory+'/'+skillPath)).text; }
     catch (error) { if (error.code!=='ENOENT') throw error; }
   }
-  throw new Error('OpenSpec apply skill is missing. Install the openspec-apply-change skill in the selected workspace.');
+  throw new Error('OpenSpec apply skill is missing. Run openspec init --tools opencode in the selected workspace to install openspec-apply-change.');
 }
 
 function buildApplyPrompt(change,instructions,skill,architectureRules) {
@@ -78,4 +78,4 @@ async function prepareApplySession(root,{change,instructions,rules,settings,open
   };
 }
 
-module.exports = {buildApplyPrompt,openCodeConfig,prepareApplySession};
+module.exports = {readApplySkill,buildApplyPrompt,openCodeConfig,prepareApplySession};

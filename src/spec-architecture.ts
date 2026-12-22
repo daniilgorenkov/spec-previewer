@@ -1,5 +1,7 @@
 import { unified } from 'unified';
 import remarkParse from 'remark-parse';
+import { toString } from 'mdast-util-to-string';
+import { visit } from 'unist-util-visit';
 import {
   parseArchitectureDeclaration, validateArchitecture,
   type ArchitectureContract, type Evidence,
@@ -13,21 +15,35 @@ const marker = /(?:`{3,}|~{3,})[ \t]*yaml[ \t]+architecture\b/;
 type Fence = {text:string; ref:Evidence; error?:string};
 type ArchitectureInputs = {current:Fence[]; changes:Map<string,Fence[]>};
 
-export function readSpecArchitecture(files:Record<string,string>):ArchitectureInputs {
+export function readSpecArchitecture(files:Record<string,string>, requirePlacement = false):ArchitectureInputs {
   const current:Fence[] = [];
   const changes = new Map<string,Fence[]>();
   for (const [path, source] of Object.entries(files).sort(([a],[b])=>a.localeCompare(b))) {
     const change = deltaSpec.exec(path)?.[1];
     if ((!change && !currentSpec.test(path)) || !marker.test(source)) continue;
     const lines = source.split(/\r\n|\n|\r/);
-    for (const node of markdown.parse(source).children) {
-      if (node.type !== 'code' || node.lang !== 'yaml' || node.meta?.trim().split(/\s+/)[0] !== 'architecture' || !node.position) continue;
+    const tree = markdown.parse(source);
+    let operation = '';
+    let requirement = false;
+    visit(tree, (node, _index, parent) => {
+      const topLevel = parent === tree;
+      if (topLevel && node.type === 'heading') {
+        const heading = toString(node).trim();
+        if (node.depth <= 2) operation = node.depth === 2 ? heading.toLowerCase() : '';
+        if (node.depth <= 3) requirement = node.depth === 3 && /^requirement:\s*\S/i.test(heading);
+      }
+      if ((!topLevel && !requirePlacement) || node.type !== 'code' || node.lang !== 'yaml' ||
+          node.meta?.trim().split(/\s+/)[0] !== 'architecture' || !node.position) return;
       const {start,end} = node.position;
       const ref = {path:'openspec/'+path,startLine:start.line,endLine:end.line};
       const opener = /^ {0,3}(`{3,}|~{3,})/.exec(lines[start.line-1])?.[1];
       const closer = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(lines[end.line-1])?.[1];
       let error;
       if (node.meta.trim() !== 'architecture') error = 'Expected fence info string yaml architecture';
+      else if (requirePlacement && (!topLevel || !requirement ||
+        !(change ? /^(added|modified) requirements$/.test(operation) : operation === 'requirements'))) {
+        error = 'Architecture fence must be top-level inside a requirement that supplies a requirement body';
+      }
       else if (!opener || !closer?.startsWith(opener) || start.line === end.line) error = 'Unclosed architecture fence';
       const fence = {text:node.value,ref,error};
       if (change) {
@@ -35,7 +51,7 @@ export function readSpecArchitecture(files:Record<string,string>):ArchitectureIn
         list.push(fence);
         changes.set(change,list);
       } else current.push(fence);
-    }
+    });
   }
   return {current,changes};
 }

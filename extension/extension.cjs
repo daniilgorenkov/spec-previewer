@@ -6,15 +6,18 @@ const architecture = require('./generated/architecture-contract.cjs');
 const {manifestPath,snapshotWorkspace} = require('./workspace-snapshot.cjs');
 const {relativePath,resolveWorkspacePath,readWorkspaceFile,writeNewWorkspaceFile,evidenceRange} = require('./workspace-files.cjs');
 
-const {createOpenSpecAdapter,runOpenSpec} = require('./openspec-cli.cjs');
+const {createOpenSpecAdapter,resolveOpenSpec,runOpenSpec} = require('./openspec-cli.cjs');
 const {createPromptTemplateStorage} = require('./prompt-template.cjs');
 const {createPromptBuilder} = require('./prompt-builder.cjs');
-const {checkConnection,generateArtifact} = require('./vllm-client.cjs');
+const {checkConnection,generateArtifact,resolveInferenceTarget} = require('./vllm-client.cjs');
 const {resolveVllmSettings} = require('./vllm-settings.cjs');
 const {changeDirectory,createArtifactStore} = require('./prompt-artifact.cjs');
-const {prepareApplySession} = require('./openspec-apply.cjs');
+const {prepareApplySession,readApplySkill} = require('./openspec-apply.cjs');
 const {createPlanDrafter} = require('./prompt-plan.cjs');
-const {prepareAgentHandoff} = require('./agent-handoff.cjs');
+const {prepareAgentHandoff,findAgent} = require('./agent-handoff.cjs');
+
+const {verifyArchitecture} = require('./architecture-verifier.cjs');
+const {createGitAdapter} = require('./git-cli.cjs');
 
 const applyTerminals = new Map();
 
@@ -35,11 +38,64 @@ async function open(context) {
   }
   const readSetting = key=>vscode.workspace.getConfiguration('specPreviewer').get(key);
   const openSpecPath = ()=>readSetting('openSpecPath');
-  const adapter = createOpenSpecAdapter(root,args=>runOpenSpec(root,args,openSpecPath()));
+  const adapter = createOpenSpecAdapter(root,(args,cwd=root)=>runOpenSpec(cwd,args,openSpecPath()));
+  const git = createGitAdapter(root);
   const artifacts = createArtifactStore(root);
 
+  function requireTrust() {
+    if (!vscode.workspace.isTrusted) throw new Error('Trust this workspace before running environment setup or archiving a change.');
+  }
+
+  async function verify(change,phase = change ? 'implementation' : 'current',onProjection) {
+    if (change) changeDirectory(change);
+    return verifyArchitecture(root,architecture,{change,phase,adapter,onProjection});
+  }
+
+  async function requireVerified(change,phase,onProjection) {
+    const result = await verify(change,phase,onProjection);
+    if (result.status==='failed') {
+      throw new Error('Architecture verification failed.\n'+result.diagnostics.filter(item=>item.severity==='error')
+        .map(item=>item.message).join('\n'));
+    }
+    await adapter.validateChange(change);
+    return result;
+  }
+
+  async function prepareEnvironment({provider,connection}) {
+    requireTrust();
+    const setup = [];
+    let changes;
+    let scaffold = [];
+    async function check(action,run) {
+      try {
+        const result = await run();
+        setup.push({action,ready:true,message:typeof result==='string' ? result : undefined});
+      }
+      catch (error) {
+        if (error.scaffold) scaffold = error.scaffold;
+        setup.push({action,ready:false,message:error.message});
+      }
+    }
+    await check('OpenSpec workflow',async()=>{
+      scaffold = await adapter.prepareEnvironment();
+      changes = await adapter.listChanges();
+    });
+    await check('Git',()=>{
+      requireTrust();
+      return git.prepare();
+    });
+    if (provider==='api') {
+      await check('Draft and apply · local model',async()=>resolveInferenceTarget({...await modelSettings(connection),verifyModel:true}));
+      await check('Apply change · OpenCode',()=>findAgent('opencode',readSetting));
+      await check('Apply change · OpenSpec skill',()=>readApplySkill(root));
+    } else {
+      await check('Draft and apply · coding CLI',()=>findAgent(provider,readSetting));
+    }
+    return {root,scaffold,setup,changes};
+  }
+
   async function openAgent(task) {
-    const session = await prepareAgentHandoff({...task,readSetting,openSpecPath:openSpecPath()});
+    const session = await prepareAgentHandoff({...task,readSetting,openSpecPath:(await resolveOpenSpec(openSpecPath())).pathOverride});
     if (!session.args.length) await vscode.env.clipboard.writeText(session.task);
     const terminal = vscode.window.createTerminal({
       name:session.name+' · '+task.change,cwd:root,shellPath:session.program,shellArgs:session.args,env:session.env,
@@ -57,9 +113,15 @@ async function open(context) {
       throw new Error('OpenSpec apply is blocked.'+(missing?' Missing artifacts: '+missing+'.':' '+instructions.instruction));
     }
     if (instructions.state==='all_done') return {message:'All OpenSpec tasks are complete. The change can be archived.'};
+    const verification = await requireVerified(change,'implementation');
+    const note = verification.status==='empty' ? ' No architecture to verify.' :
+      verification.declarationCount ? ' Architecture verified.' : ' The selected change has no architecture declarations.';
     const rules = typeof template==='string' && template.trim() && template.length<=architecture.MAX_PROMPT_INPUT
       ? template : architecture.DEFAULT_ARCHITECTURE_TEMPLATE;
-    if (provider!=='api') return openAgent({change,provider,stage:'apply',rules});
+    if (provider!=='api') {
+      const session = await openAgent({change,provider,stage:'apply',rules});
+      return {message:session.message+note};
+    }
     const key = JSON.stringify([root,change]);
     const existing = applyTerminals.get(key);
     if (existing) {
@@ -67,7 +129,7 @@ async function open(context) {
       return {message:'Opened the running OpenCode session for '+change+'.'};
     }
     const session = await prepareApplySession(root,{
-      change,instructions,rules,settings:await modelSettings(connection),openSpecPath:openSpecPath(),readSetting,
+      change,instructions,rules,settings:{...await modelSettings(connection),verifyModel:true},openSpecPath:(await resolveOpenSpec(openSpecPath())).pathOverride,readSetting,
     });
     try {
       const terminal = vscode.window.createTerminal({
@@ -85,40 +147,83 @@ async function open(context) {
       await fs.rm(session.configuration,{force:true,recursive:true}).catch(()=>{});
       throw error;
     }
-    return {message:'OpenCode is applying '+change+'. Follow its progress in the terminal.'};
+    return {message:'OpenCode is applying '+change+'. Follow its progress in the terminal.'+note};
   }
 
   async function archiveChange(change) {
-    const status = await adapter.getStatus(change);
-    const apply = await adapter.getApply(change);
-    const incomplete = status.artifacts.filter(artifact=>!['done','skipped'].includes(artifact.status)).map(artifact=>artifact.id);
-    const remaining = apply.progress?.remaining ?? 0;
-    const notes = [];
-    if (incomplete.length) notes.push('Incomplete artifacts: '+incomplete.join(', ')+'.');
-    if (remaining) notes.push(remaining+' incomplete task'+(remaining===1?'':'s')+'.');
-    if (apply.state!=='all_done' && applyTerminals.has(JSON.stringify([root,change]))) {
-      notes.push('An OpenCode apply session is still open. Finish or stop it before confirming.');
-    }
-    const hasSpecs = !!status.artifactPaths?.specs?.existingOutputPaths?.length;
-    const sync = 'Sync Specs and Archive';
-    const without = hasSpecs ? 'Archive Without Sync' : 'Archive Change';
-    const chosen = await vscode.window.showWarningMessage('Archive OpenSpec change '+change+'?',{
-      modal:true,detail:[...notes,
-        hasSpecs ? 'Sync applies the delta specs to the current specs. The change directory will move to the archive.'
-          : 'The change directory will move to the archive.',
-      ].join(' '),
-    },...(hasSpecs?[sync,without]:[without]));
-    if (!chosen) return {canceled:true};
-    const syncSpecs = chosen===sync;
-    if (syncSpecs) {
-      const preview = await snapshotWorkspace(root,architecture,change);
-      if (preview.manifestError || (preview.architectureChanges?.includes(change) && !preview.previewApplied)) {
-        throw new Error(preview.manifestError || preview.diagnostics?.join('\n') || 'The proposed architecture is invalid.');
+    requireTrust();
+    const repository = await git.repository();
+    return repository.withArchive(async ()=>{
+      const head = await repository.ready();
+      const status = await adapter.getStatus(change);
+      const apply = await adapter.getApply(change);
+      const input = await adapter.archiveInputs(change,status);
+      const incomplete = status.artifacts.filter(artifact=>!['done','skipped'].includes(artifact.status)).map(artifact=>artifact.id);
+      const remaining = apply.progress?.remaining ?? 0;
+      const notes = ['Commit subject "'+change+'" on branch "'+head.branch+'".'];
+      if (incomplete.length) notes.push('Incomplete artifacts: '+incomplete.join(', ')+'.');
+      if (remaining) notes.push(remaining+' incomplete task'+(remaining===1?'':'s')+'.');
+      if (apply.state!=='all_done' && applyTerminals.has(JSON.stringify([root,change]))) {
+        notes.push('An OpenCode apply session is still open. Finish or stop it before confirming.');
       }
-    }
-    const result = await adapter.archive(change,syncSpecs);
-    const specs = syncSpecs ? result.specsUpdated ? ' Current specs updated.' : ' No current spec updates were reported.' : '';
-    return {change,message:'Archived '+change+' to openspec/changes/archive/'+result.archivedAs+'.'+specs};
+      const archiveIgnores = await repository.archiveIgnores(input.destination,input.artifacts,[]);
+      const syncIgnores = await repository.archiveIgnores(input.destination,[],[...input.specs.keys()]);
+      if (archiveIgnores.length) notes.push('Include ignored archive artifacts: '+archiveIgnores.join(', ')+'.');
+      if (syncIgnores.length) notes.push('Sync includes these ignored spec paths if updated: '+syncIgnores.join(', ')+'.');
+      const hasSpecs = input.specs.size>0;
+      const sync = 'Sync Specs and Archive';
+      const without = hasSpecs ? 'Archive Without Sync' : 'Archive Change';
+      const chosen = await vscode.window.showWarningMessage('Archive OpenSpec change '+change+'?',{
+        modal:true,detail:[...notes,
+          hasSpecs ? 'Sync applies the delta specs to the current specs. The change directory will move to the archive.'
+            : 'The change directory will move to the archive.',
+        ].join('\n'),
+      },...(hasSpecs?[sync,without]:[without]));
+      if (!chosen) return {canceled:true};
+      requireTrust();
+
+      const syncSpecs = chosen===sync;
+      const specs = [];
+      const updated = await adapter.archiveInputs(change,await adapter.getStatus(change));
+      if (JSON.stringify([...input.specs].sort())!==JSON.stringify([...updated.specs].sort()) ||
+          JSON.stringify([...input.artifacts].sort())!==JSON.stringify([...updated.artifacts].sort())) {
+        throw new Error('OpenSpec artifact paths changed. Confirm the archive again.');
+      }
+      if (syncSpecs) {
+        await requireVerified(change,'sync',(before,after)=>{
+          for (const [spec,delta] of input.specs) {
+            const key = spec.slice('openspec/'.length);
+            const source = 'changes/'+change+'/'+delta;
+            if (!Object.hasOwn(before,source) || !Object.hasOwn(after,key)) {
+              throw new Error('A native delta spec is missing from the verified projection. '+spec);
+            }
+            specs.push({path:spec,before:before[key],after:after[key],delta:{path:'openspec/'+source,text:before[source]}});
+          }
+        });
+      }
+      const confirmedIgnored = syncSpecs ? [...archiveIgnores,...syncIgnores] : archiveIgnores;
+      const plan = await repository.plan({...input,head,specs,confirmedIgnored});
+      requireTrust();
+      const result = await adapter.archive(change,syncSpecs);
+      const destination = 'openspec/changes/archive/'+result.archivedAs;
+      const commit = await repository.commit(plan,destination,change,requireTrust);
+      if (previewChange===change) previewChange = undefined;
+      if (commit.error) {
+        const registration = [
+          commit.stagedPaths===undefined ? 'Check the index with git status for staged paths.' :
+            commit.stagedPaths.length ? 'Staged paths: '+commit.stagedPaths.join(', ')+'.' : 'No affected paths are staged.',
+          commit.intentPaths.length ? 'Paths registered with intent to add: '+commit.intentPaths.join(', ')+'.' : '',
+        ].filter(Boolean);
+        return {change,error:[
+          'OpenSpec archived '+change+' to '+destination+', but the Git commit on '+head.branch+' was not confirmed.',
+          commit.error,
+          'Affected paths (relative to the Git worktree): '+(commit.paths.join(', ') || 'none')+'.',
+          ...registration,
+          'Resolve the Git error and verify the branch and affected paths with git status. From the worktree root, register only the remaining new archive and synced spec files with git add --intent-to-add. Use --force only for the ignored files you intend to include. Run git --literal-pathspecs commit --only -m "'+change+'" -- with only the intended archive paths, tracked removals, and changed specs. Use the existing archive and synced specs for recovery.',
+        ].join('\n')};
+      }
+      return {change,message:'Archived '+change+' to '+destination+' and committed '+commit.oid+' on '+head.branch+'.'};
+    });
   }
 
   async function removeChange(change) {
@@ -152,7 +257,8 @@ async function open(context) {
     buildArchitectureContext:architecture.buildArchitectureContext,
     maxInput:architecture.MAX_PROMPT_INPUT,
     writeClipboard:text=>vscode.env.clipboard.writeText(text),
-    artifacts,applyChange,archiveChange,removeChange,openAgent,
+    artifacts,applyChange,archiveChange,removeChange,openAgent,prepareEnvironment,
+    verifyArchitecture:verify,
     checkConnection:async overrides=>checkConnection(await modelSettings(overrides)),
   });
   const assets = vscode.Uri.joinPath(context.extensionUri,'webview');
@@ -171,7 +277,7 @@ async function open(context) {
       if (disposed || request !== generation) return;
       current = snapshot;
       revision++;
-      const {sources,evidence,currentContract,...view} = snapshot;
+      const {sources,evidence,currentContract,baseContract,...view} = snapshot;
       const canCreateArchitecture = !currentContract && !view.manifestError;
       await panel.webview.postMessage({type:'snapshot',...view,revision,canCreateArchitecture});
     } catch (error) {
@@ -235,7 +341,7 @@ async function open(context) {
       catch (error) { reply.error = error.message; }
       if (!disposed) {
         await panel.webview.postMessage(reply);
-        if (['createChange','generatePlan','archiveChange'].includes(message.action) ||
+        if (['createChange','generatePlan','archiveChange','prepareEnvironment'].includes(message.action) ||
             (message.action==='removeChange' && reply.value?.change)) await refresh();
       }
       return;

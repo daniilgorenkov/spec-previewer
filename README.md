@@ -7,9 +7,9 @@ Spec Previewer показывает архитектуру проекта, сп�
 Скачайте файл `.vsix` со страницы [релизов GitHub](https://github.com/daniilgorenkov/spec-previewer/releases) и установите его через **Extensions: Install from VSIX…** в палитре команд редактора. Можно также установить пакет из терминала:
 
 ~~~sh
-code --install-extension spec-previewer-0.5.0.vsix
+code --install-extension spec-previewer-0.5.1.vsix
 # Для VSCodium
-codium --install-extension spec-previewer-0.5.0.vsix
+codium --install-extension spec-previewer-0.5.1.vsix
 ~~~
 
 Откройте доверенную локальную папку проекта и запустите **Spec Previewer: Open Workspace**. Для просмотра достаточно каталога `openspec/` или файла `architecture/architecture.yaml`. Расширение подхватывает сохранённые изменения файлов, а из инспектора можно открыть исходный раздел в редакторе.

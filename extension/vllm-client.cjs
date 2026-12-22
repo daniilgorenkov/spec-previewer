@@ -87,10 +87,11 @@ async function resolveInferenceTarget(settings,exchange=requestJson) {
   if (scope==='external') throw new Error('vLLM generation requires a loopback or private-network IP address.');
   const apiKey = requestToken(scope,settings);
   let {model} = settings;
-  if (!model) {
+  if (!model || settings.verifyModel) {
     const ids = await advertisedModels(base,apiKey,exchange,settings.signal);
-    if (ids.length!==1) throw new Error('Enter the ID of a served vLLM model.');
-    model = ids[0];
+    if (model && !ids.includes(model)) throw new Error('The server does not advertise '+model+'. Enter the ID of a served vLLM model.');
+    if (!model && ids.length!==1) throw new Error('Enter the ID of a served vLLM model.');
+    model ||= ids[0];
   }
   return {base,model,apiKey};
 }
