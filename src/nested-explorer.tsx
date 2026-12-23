@@ -6,9 +6,9 @@ import { projectGraph, restoreFocus, type SpecGraph, type SpecNode, type SourceR
 import type { ProjectFiles } from './openspec';
 
 export type InspectorProps = Pick<React.ComponentPropsWithRef<'aside'>,'ref'|'inert'>;
-type ExplorerProps = {files:ProjectFiles;onReveal?:(source:SourceRef)=>void;initialFocus?:string;inspectorProps?:InspectorProps};
+type ExplorerProps = {files:ProjectFiles;onReveal?:(source:SourceRef)=>void;initialFocus?:string;inspectorProps?:InspectorProps;launcher?:React.ReactNode};
 
-function Explorer({graph,files,onReveal,initialFocus,inspectorProps}:ExplorerProps & {graph:SpecGraph}) {
+function Explorer({graph,files,onReveal,initialFocus,inspectorProps,launcher}:ExplorerProps & {graph:SpecGraph}) {
   const previous=useRef(graph);
   const [focus,setFocus]=useState(initialFocus&&graph.nodes.some(n=>n.id===initialFocus)?initialFocus:graph.rootId);
   const [selected,setSelected]=useState<string|null>(null);
@@ -25,6 +25,7 @@ function Explorer({graph,files,onReveal,initialFocus,inspectorProps}:ExplorerPro
     <nav aria-label="Specification breadcrumbs" className="nested-breadcrumbs">{projection.breadcrumbs.map((n,i)=><React.Fragment key={n.id}>{i>0&&<span> / </span>}<button onClick={()=>enter(n.id)}>{n.title}</button></React.Fragment>)}</nav>
     <div className="nested-grid">
       <div className="nested-canvas">
+        {launcher && <div className="canvas-controls canvas-controls-viewport">{launcher}</div>}
         <ReactFlow key={actualFocus} nodes={nodes} edges={edges} fitView minZoom={0.05} maxZoom={2} nodesConnectable={false} nodesDraggable={false} onNodeClick={(_,n)=>setSelected(n.id)} onNodeDoubleClick={(_,n)=>{if(n.id!==actualFocus)enter(n.id);}} colorMode="dark"><Background/><Controls showInteractive={false}/></ReactFlow>
       </div>
       <aside className="nested-inspector" {...inspectorProps}>
@@ -44,5 +45,8 @@ function Explorer({graph,files,onReveal,initialFocus,inspectorProps}:ExplorerPro
 }
 export function NestedExplorer({files,...props}:ExplorerProps) {
   const result=useMemo(()=>{try{return {graph:adaptOpenSpec(files),error:null};}catch(e){return {graph:null,error:String(e)};}},[files]);
-  return result.graph?<Explorer graph={result.graph} files={files} {...props}/>:<div role="alert" className="warning">{result.error}</div>;
+  return result.graph?<Explorer graph={result.graph} files={files} {...props}/>:<>
+    {props.launcher && <div className="canvas-controls">{props.launcher}</div>}
+    <div role="alert" className="warning">{result.error}</div>
+  </>;
 }

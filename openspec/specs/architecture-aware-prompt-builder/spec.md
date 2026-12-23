@@ -79,7 +79,12 @@ The builder SHALL submit the composed prompt to a local vLLM endpoint when the u
 
 ### Requirement: Keep the composer beside the canvas
 
-The IDE workspace SHALL show a `+` button in the canvas controls with the accessible name **Open Prompt Builder**. Prompt Builder SHALL start closed and SHALL open as a dismissible panel over the inspector area. The panel SHALL provide the full existing Prompt Builder workflow. The canvas SHALL remain visible and interactive without resizing when the panel opens or closes.
+The IDE workspace SHALL place the `+` button with the accessible name **Open Prompt Builder** inside the top-right corner of the architecture graph viewport. The button SHALL stay anchored to that corner as the graph pans or zooms. Prompt Builder SHALL start closed and SHALL open as a dismissible panel over the inspector area. The panel SHALL provide the full existing Prompt Builder workflow. The canvas SHALL remain visible and interactive without resizing when the panel opens or closes.
+
+#### Scenario: Locate the launcher on the canvas
+
+- **WHEN** a user views or navigates a manifest-based or OpenSpec-only architecture graph
+- **THEN** the launcher is visible in the top-right corner of the graph viewport and stays there during panning and zooming.
 
 #### Scenario: Open Prompt Builder from the canvas
 
@@ -97,6 +102,11 @@ The IDE workspace SHALL show a `+` button in the canvas controls with the access
 
 - **WHEN** a user activates the `+` button with the inspector hidden or before an architecture has been set up
 - **THEN** the builder opens over the area where the inspector would appear and closing it preserves the prior canvas state.
+
+#### Scenario: Locate the launcher before a graph is available
+
+- **WHEN** the workspace has no graph viewport yet
+- **THEN** the launcher is available within the architecture workspace.
 
 #### Scenario: Use Prompt Builder in a narrow Webview
 
@@ -216,7 +226,18 @@ For the spec-driven workflow, the builder SHALL draft missing native artifacts i
 
 ### Requirement: Choose an OpenSpec workflow provider
 
-The IDE workspace SHALL offer Codex, Claude Code, OpenCode, and API in one provider selector. Plan and apply actions SHALL use the selected provider. API SHALL be the default and SHALL expose the local OpenAI-compatible connection settings.
+The IDE workspace SHALL offer Codex, Claude Code, OpenCode, and API in one provider selector. Plan and apply actions SHALL use the selected provider. API SHALL be the default. While API is selected, the IDE workspace SHALL display the local OpenAI-compatible connection settings inline below the provider selector without a disclosure control.
+
+#### Scenario: Show API connection settings
+
+- **WHEN** the workspace opens with API selected by default or the user selects API
+- **THEN** the Base URL, Model name, optional API token, and **Check Connection** are immediately visible.
+
+#### Scenario: Switch away from API
+
+- **WHEN** the user selects Codex, Claude Code, or OpenCode
+- **THEN** the connection settings are hidden
+- **AND** selecting API again shows the settings with the values entered earlier in the session.
 
 #### Scenario: Draft a plan with a coding CLI
 

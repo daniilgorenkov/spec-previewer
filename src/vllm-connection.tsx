@@ -9,8 +9,7 @@ export function VllmConnection({connection,onChange,onCheck,result,checking}:{
   result?:{message:string;error?:boolean};
   checking:boolean;
 }) {
-  return <details className="workspace-connection">
-    <summary>API connection</summary>
+  return <div className="workspace-connection">
     <div className="workspace-connection-fields">
       <label className="prompt-field">Base URL
         <input value={connection.baseUrl} placeholder="http://127.0.0.1:8000/v1" maxLength={2048} disabled={checking}
@@ -28,5 +27,5 @@ export function VllmConnection({connection,onChange,onCheck,result,checking}:{
     </div>
     {checking && <p role="status">Checking the API model list…</p>}
     {result && <p role={result.error?'alert':'status'}>{result.message}</p>}
-  </details>;
+  </div>;
 }

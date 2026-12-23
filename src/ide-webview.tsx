@@ -106,6 +106,12 @@ function App() {
   const notes = snapshot?.diagnostics ?? [];
   const openSpecDiagnostic = result?.model?.diagnostic;
   const currentEvidence = Object.fromEntries(Object.entries(evidence).filter(([,entry])=>entry.revision===snapshot?.revision));
+  const promptLauncher = <button ref={launcher} type="button" className="prompt-launcher"
+    aria-label="Open Prompt Builder" aria-controls="prompt-panel" aria-expanded={showPrompt}
+    onClick={()=>showPrompt ? closeButton.current?.focus() : setShowPrompt(true)}>+</button>;
+  const files = snapshot?.files ?? {};
+  const hasOpenSpecFiles = Object.keys(files).length>0;
+  const hasCanvas = !diagnostic && (result?.model || hasOpenSpecFiles);
   return <main className="app">
     <header>
       <div><h1>Spec Previewer</h1><p>Local workspace</p></div>
@@ -124,10 +130,7 @@ function App() {
         postPromptMessage({type:'prompt',action:'checkConnection',requestId:--connectionRequest.current,connection});
       }}/>}
     <section className="ide-canvas" aria-label="Architecture workspace">
-      <div className="architecture-toolbar canvas-controls">
-        <button ref={launcher} type="button" aria-label="Open Prompt Builder" aria-controls="prompt-panel"
-          aria-expanded={showPrompt} onClick={()=>showPrompt ? closeButton.current?.focus() : setShowPrompt(true)}>+</button>
-      </div>
+      {!hasCanvas && <div className="canvas-controls">{promptLauncher}</div>}
       <div className="ide-workbench" ref={workbench}>
         {snapshot?.canCreateArchitecture && <div className="architecture-toolbar">
           <button type="button" className="primary" disabled={creatingArchitecture} onClick={()=>{
@@ -147,10 +150,11 @@ function App() {
         </div>}
         {(error || diagnostic) && <div role="alert" className="warning">{error || diagnostic}</div>}
         {(openSpecDiagnostic ? [...notes,openSpecDiagnostic] : notes).map(message=><div role="alert" className="warning" key={message}>{message}</div>)}
-        {diagnostic ? null : result?.model ? <ManifestView model={result.model} files={snapshot?.files??{}} onReveal={reveal}
+        {diagnostic ? null : result?.model ? <ManifestView model={result.model} files={files} onReveal={reveal}
           onEvidence={(ref:Evidence)=>send('evidence',{ref,key:evidenceKey(ref)})} onRevealEvidence={source=>send('revealEvidence',{source})}
-          evidence={currentEvidence} inspectorProps={inspectorProps}/> : snapshot?.files && Object.keys(snapshot.files).length ?
-          <ArchitectureView inspectorProps={inspectorProps} files={snapshot.files} onReveal={source=>reveal({...source,path:'openspec/'+source.path})}/> :
+          evidence={currentEvidence} inspectorProps={inspectorProps} launcher={promptLauncher}/> : hasOpenSpecFiles ?
+          <ArchitectureView inspectorProps={inspectorProps} launcher={promptLauncher} files={files}
+            onReveal={source=>reveal({...source,path:'openspec/'+source.path})}/> :
           snapshot?.canCreateArchitecture ? null :
           <p className="warning">{snapshot?'No architecture manifest or supported OpenSpec files found.':'Reading workspace…'}</p>}
         <aside className="prompt-panel" id="prompt-panel" ref={panel} hidden={!showPrompt}

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { ReactFlow, Background, Controls, MiniMap, Handle, BaseEdge, MarkerType, Position, type Node, type Edge, type EdgeProps, type ReactFlowInstance } from '@xyflow/react';
 import { arrangeSubsystem, NODE_WIDTH, NODE_HEIGHT, type Point } from './architecture-layout';
@@ -14,6 +14,7 @@ export type EvidenceReply = {text?:string;error?:string};
 type Props = {
   model:ManifestWorkspace;
   inspectorProps?:InspectorProps;
+  launcher?:ReactNode;
   files:ProjectFiles;
   onReveal:(source:SourceRef)=>void;
   onEvidence:(ref:Evidence)=>void;
@@ -82,7 +83,7 @@ function facing(source:Point, target:Point) {
 }
 
 export function ManifestView(props:Props) {
-  const {model,files,onReveal,inspectorProps} = props;
+  const {model,files,onReveal,inspectorProps,launcher} = props;
   const [focus,setFocus] = useState<string>();
   const [selected,setSelected] = useState<string>();
   const [edgeIds,setEdgeIds] = useState<string[]>([]);
@@ -98,7 +99,6 @@ export function ManifestView(props:Props) {
   ) : [],[model,search]);
   const [showAllEdges,setShowAllEdges] = useState(false);
   const [neighborhoodDepth,setNeighborhoodDepth] = useState<1|2>(1);
-  const [showMiniMap,setShowMiniMap] = useState(false);
   const [subsystemLayout,setSubsystemLayout] = useState<'centered'|'layered'>('centered');
   const graphViewport = useRef<ReactFlowInstance<Node,RoutedRelationship>|null>(null);
   const activeFocus = focus && model.modules.has(focus) ? focus : undefined;
@@ -222,7 +222,7 @@ export function ManifestView(props:Props) {
 
   if (nested) return <section className="nested-workspace"><nav className="nested-breadcrumbs">
     <button onClick={()=>setNested(undefined)}>Back to architecture</button>
-  </nav><NestedExplorer inspectorProps={inspectorProps} files={files} initialFocus={nested} onReveal={source=>onReveal({...source,path:'openspec/'+source.path})}/></section>;
+  </nav><NestedExplorer inspectorProps={inspectorProps} launcher={launcher} files={files} initialFocus={nested} onReveal={source=>onReveal({...source,path:'openspec/'+source.path})}/></section>;
 
   const coverage = model.coverage;
   return <section className="nested-workspace">
@@ -246,8 +246,6 @@ export function ManifestView(props:Props) {
           if (event.key==='Enter' && matches.length===1) locateModule(matches[0].id);
           if (event.key==='Escape') setQuery('');
         }}/>
-      <button aria-expanded={inspector} onClick={()=>setInspector(value=>!value)}>{inspector?'Hide inspector':'Show inspector'}</button>
-      <button aria-pressed={showMiniMap} onClick={()=>setShowMiniMap(value=>!value)}>Minimap</button>
       <button disabled={!layout || !highlighted?.size} onClick={()=>void graphViewport.current?.fitView({
         nodes:nodes.filter(node=>highlighted?.has(node.id)),padding:.2,maxZoom:1,duration:180,
       })}>Fit focus</button>
@@ -273,6 +271,10 @@ export function ManifestView(props:Props) {
     </details>}
     <div className={'nested-grid'+(inspector?'':' architecture-inspector-hidden')}>
       <div className="nested-canvas">
+        <div className={'canvas-controls'+(!error && layout && nodes.length?' canvas-controls-viewport':'')}>
+          <button type="button" aria-expanded={inspector} onClick={()=>setInspector(value=>!value)}>{inspector?'Hide inspector':'Show inspector'}</button>
+          {launcher}
+        </div>
         {error ? <p role="alert">{error}</p> : !layout ? <p>Arranging architecture…</p> :
           nodes.length===0 ? <p>No components in this view.</p> :
           <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onInit={instance=>{graphViewport.current=instance;}} onPaneClick={clearSelection} fitView fitViewOptions={{padding:.15,maxZoom:1}} minZoom={.05}
@@ -284,11 +286,11 @@ export function ManifestView(props:Props) {
               if(edge?.originals.length)selectRelations([...edge.originals,...reverseGroup(edge)?.originals ?? []]);
               else {const change=active.find(change=>change.canvasId===target.source);if(change)selectChange(change.id);}
             }}><Background/><Controls showInteractive={false}/>
-            {showMiniMap && <MiniMap ariaLabel="Architecture minimap" pannable zoomable
+            <MiniMap ariaLabel="Architecture minimap" pannable zoomable
               nodeColor={node=>node.style?.borderColor?.toString() ?? '#659acb'}
               nodeStrokeColor={node=>node.selected?'#e7edf5':'transparent'}
               nodeStrokeWidth={3} nodeBorderRadius={5} maskColor="rgba(16, 21, 30, .65)" maskStrokeColor="#82b5e5"
-              className="architecture-minimap"/>}
+              className="architecture-minimap"/>
           </ReactFlow>}
       </div>
       {inspector && <aside className="nested-inspector" {...inspectorProps}>

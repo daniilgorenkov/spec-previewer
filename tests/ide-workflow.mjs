@@ -146,6 +146,7 @@ export async function testPackagedWorkflow(browser) {
     const launcher = page.getByRole('button',{name:'Open Prompt Builder'});
     const overlay = page.locator('#prompt-panel');
     await launcher.waitFor();
+    assert.equal(await page.getByRole('region',{name:'Architecture workspace'}).getByRole('button',{name:'Open Prompt Builder'}).count(),1);
     assert.equal(await overlay.isVisible(),false);
     assert.equal(await page.locator('.react-flow').count(),0);
     await launcher.click();

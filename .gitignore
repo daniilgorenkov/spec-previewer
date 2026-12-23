@@ -16,8 +16,10 @@ extension/generated/
 !/openspec/changes/architecture-aware-prompt-builder/specs/architecture-aware-prompt-builder/spec.md
 !/openspec/changes/ide-only-migration/**/*.md
 !/openspec/changes/archive/2026-12-21-*/**/*.md
+!/openspec/changes/archive/2026-12-23-architecture-graph-navigation/**/*.md
 !/openspec/specs/ide-workspace/spec.md
 !/openspec/specs/architecture-aware-prompt-builder/spec.md
+!/openspec/specs/architecture-graph-navigation/spec.md
 !/openspec/changes/new-interface/proposal.md
 !/openspec/changes/new-interface/design.md
 !/openspec/changes/new-interface/specs/architecture-aware-prompt-builder/spec.md

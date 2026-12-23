@@ -11,6 +11,23 @@ const graphGeometry=page=>page.locator('.react-flow').evaluate(graph=>({
  bounds:graph.getBoundingClientRect().toJSON(),
  transform:graph.querySelector('.react-flow__viewport').style.transform,
 }));
+async function assertViewportControls(page,inspectorToggle) {
+ const launcher=promptLauncher(page);
+ const viewport=page.locator('.nested-canvas').filter({has:page.locator('.react-flow')});
+ const controls=viewport.locator('.canvas-controls');
+ await controls.getByRole('button',{name:'Open Prompt Builder'}).waitFor();
+ assert.equal(await launcher.count(),1);
+ const graph=await viewport.locator('.react-flow').boundingBox();
+ const button=await launcher.boundingBox();
+ assert.ok(Math.abs((await controls.boundingBox()).y-graph.y-8)<1);
+ assert.ok(Math.abs(graph.x+graph.width-button.x-button.width-8)<1);
+ if (inspectorToggle) {
+  const toggle=await controls.getByRole('button',{name:/^(Hide|Show) inspector$/}).boundingBox();
+  assert.ok(Math.abs(toggle.x+toggle.width+6-button.x)<1);
+  assert.ok(Math.abs(toggle.y+toggle.height/2-button.y-button.height/2)<1);
+ }
+ return button;
+}
 async function assertInspectorOverlay(page,inspector) {
  const panel=promptPanel(page);
  await panel.waitFor();
@@ -164,6 +181,7 @@ try{
  const fallbackNode=id=>nodes.and(page.locator('[data-id="'+id+'"]'));
  const backToArchitecture=page.getByRole('button',{name:'Back to architecture',exact:true});
  await page.waitForFunction(()=>document.querySelectorAll('.react-flow__node').length===7);
+ await assertViewportControls(page);
  assert.equal(await fallbackNode('pending:new').count(),1);
  assert.equal(await fallbackNode('change:2026-01-01-retired').count(),0);
  await fallbackNode('change:improve').click();
@@ -240,15 +258,23 @@ try{
  await fallbackInspector.getByText('Refreshed specification.',{exact:true}).waitFor();
  await fallbackInspector.getByRole('button',{name:'Open in editor',exact:true}).click();
  await page.waitForFunction(()=>window.sent.some(m=>m.type==='reveal'&&m.revision===2&&m.source.path==='openspec/specs/c/spec.md'));
- await page.getByText('API connection',{exact:true}).click();
- await page.getByLabel('Base URL').fill('http://10.81.6.40:7002/v1');
- await page.getByLabel('Model name').fill('fixture-model');
- await page.getByLabel('API token').fill('fixture-token');
- await page.getByRole('button',{name:'Check Connection'}).click();
- await page.getByRole('status').filter({hasText:'Server reachable. Model fixture-model is available.'}).waitFor();
+ const baseUrl=page.getByLabel('Base URL');
+ const modelName=page.getByLabel('Model name');
+ const token=page.getByLabel('API token');
+ const checkConnection=page.getByRole('button',{name:'Check Connection'});
+ const connectionStatus=page.getByRole('status').filter({hasText:'Server reachable. Model fixture-model is available.'});
+ assert.equal(await page.getByRole('button',{name:'API',exact:true}).getAttribute('aria-pressed'),'true');
+ for (const control of [baseUrl,modelName,token,checkConnection]) await control.waitFor();
+ assert.equal(await page.locator('.workspace-connection summary').count(),0);
+ await baseUrl.fill('http://10.81.6.40:7002/v1');
+ await modelName.fill('fixture-model');
+ await token.fill('fixture-token');
+ await checkConnection.click();
+ await connectionStatus.waitFor();
  const composer=page.getByRole('region',{name:'Prompt Builder'});
  const canvas=page.getByRole('region',{name:'Architecture workspace'});
  const launcher=promptLauncher(page);
+ await assertViewportControls(page);
  await composer.waitFor({state:'hidden'});
  assert.equal(await promptPanel(page).getAttribute('hidden'),'');
  assert.equal(await launcher.getAttribute('aria-expanded'),'false');
@@ -263,7 +289,7 @@ try{
  assert.equal(await page.evaluate(()=>window.sent.filter(m=>m.type==='prompt').length),workflowCalls);
  await page.getByLabel('OpenSpec change').selectOption('improve');
  await page.getByRole('button',{name:'Codex',exact:true}).click();
- await page.getByText('API connection',{exact:true}).waitFor({state:'detached'});
+ for (const control of [baseUrl,modelName,token,checkConnection]) await control.waitFor({state:'detached'});
  await page.getByRole('button',{name:'Draft Plan',exact:true}).click();
  await page.getByRole('status').filter({hasText:'Drafting task sent to Codex.'}).waitFor();
  const draft = page.getByRole('textbox',{name:'Plan draft',exact:true});
@@ -277,7 +303,11 @@ try{
  assert.equal(await draft.inputValue(),'# Codex proposal');
  await page.getByRole('button',{name:'API',exact:true}).click();
  assert.equal(await page.getByRole('button',{name:'Regenerate Plan',exact:true}).count(),0);
- assert.equal(await page.getByLabel('Model name').count(),1);
+ for (const control of [baseUrl,modelName,token,checkConnection]) await control.waitFor();
+ assert.equal(await baseUrl.inputValue(),'http://10.81.6.40:7002/v1');
+ assert.equal(await modelName.inputValue(),'fixture-model');
+ assert.equal(await token.inputValue(),'fixture-token');
+ await connectionStatus.waitFor();
  await page.getByText('Architecture instruction template',{exact:true}).click();
  await page.getByLabel('Architecture rules').fill('Use custom architecture guidance.');
  await page.getByRole('button',{name:'Save Template'}).click();
@@ -293,7 +323,6 @@ try{
  assert.equal(await fallbackInspector.evaluate(el=>el.inert),false);
  assert.deepEqual(await graphGeometry(page),pendingGraph);
  await canvas.getByRole('button',{name:'Back to architecture',exact:true}).waitFor();
- await page.getByText('API connection',{exact:true}).waitFor();
  await launcher.click();
  await composer.waitFor();
  assert.equal(await page.getByLabel('Your request').inputValue(),'Cancel this plan.');
@@ -410,6 +439,10 @@ try {
  const node=id=>page.locator('.react-flow__node[data-id="'+id+'"]');
  const inspector=page.locator('.nested-inspector');
  await node('markdown-parser').waitFor();
+ const minimap=page.locator('.react-flow__minimap');
+ await minimap.waitFor();
+ await assertViewportControls(page,true);
+ assert.equal(await page.getByRole('button',{name:'Minimap',exact:true}).count(),0);
  assert.equal(await page.getByRole('button',{name:'Create Architecture',exact:true}).count(),0);
  const architectureView=page.getByLabel('Architecture view');
  await architectureView.selectOption(changeId);
@@ -437,6 +470,7 @@ try {
  assert.deepEqual(await graphGeometry(page),manifestGraph);
  const wideViewport=page.viewportSize();
  await page.setViewportSize({width:360,height:720});
+ await assertViewportControls(page,true);
  await promptLauncher(page).click();
  await assertInspectorOverlay(page,inspector);
  const narrowPanel=await promptPanel(page).boundingBox();
@@ -467,8 +501,6 @@ try {
  assert.ok(await page.getByLabel('Neighborhood').isDisabled());
  await page.getByLabel('Show all relationships').uncheck();
  await page.getByLabel('Neighborhood').selectOption('1');
- await page.getByRole('button',{name:'Minimap',exact:true}).click();
- await page.locator('.react-flow__minimap').waitFor();
  await page.locator('.react-flow__minimap-node').first().waitFor();
  assert.equal(await page.locator('.react-flow__minimap-node').count(),await page.locator('.react-flow__node').count());
  const transform=()=>page.locator('.react-flow__viewport').evaluate(el=>el.style.transform);
@@ -477,8 +509,22 @@ try {
  await page.waitForFunction(previous=>document.querySelector('.react-flow__viewport').style.transform!==previous,beforeFocus);
  await page.waitForTimeout(250);
  await save('21-architecture-minimap');
- await page.getByRole('button',{name:'Minimap',exact:true}).click();
- await page.locator('.react-flow__minimap').waitFor({state:'detached'});
+ const anchored=await assertViewportControls(page,true);
+ const map=await minimap.boundingBox();
+ const mapX=map.x+map.width/2;
+ const mapY=map.y+map.height/2;
+ const beforePan=await transform();
+ await page.mouse.move(mapX,mapY);
+ await page.mouse.down();
+ await page.mouse.move(mapX+20,mapY+12,{steps:5});
+ await page.mouse.up();
+ await page.waitForFunction(previous=>document.querySelector('.react-flow__viewport').style.transform!==previous,beforePan);
+ assert.deepEqual(await assertViewportControls(page,true),anchored);
+ const scale=()=>page.locator('.react-flow__viewport').evaluate(el=>new DOMMatrix(getComputedStyle(el).transform).a);
+ const beforeZoom=await scale();
+ await page.mouse.wheel(0,-120);
+ await page.waitForFunction(previous=>new DOMMatrix(getComputedStyle(document.querySelector('.react-flow__viewport')).transform).a!==previous,beforeZoom);
+ assert.deepEqual(await assertViewportControls(page,true),anchored);
  await page.locator('.react-flow__controls-fitview').click();
  assert.equal(await page.locator('.react-flow__edge-text').count(),0);
  const incomingPath=canvasEdges.filter({has:page.locator('title').filter({hasText:'OpenSpec project model to Markdown parser'})}).locator('.react-flow__edge-path');
@@ -507,7 +553,15 @@ try {
  await save('15-specification-bindings');
  await inspector.getByRole('button',{name:'Explore requirements'}).click();
  await inspector.getByRole('button',{name:'Scenario: Heading and reference',exact:true}).waitFor();
+ await assertViewportControls(page);
+ await promptLauncher(page).press('Enter');
+ await assertInspectorOverlay(page,inspector);
  await page.getByRole('button',{name:'Back to architecture'}).click();
+ await node('markdown-parser').waitFor();
+ await assertViewportControls(page,true);
+ await assertInspectorOverlay(page,inspector);
+ await promptClose(page).press('Escape');
+ assert.ok(await promptLauncher(page).evaluate(el=>el===document.activeElement));
  await node('markdown-parser').click();
  await page.evaluate(()=>{window.snapshot={...window.snapshot,revision:3};window.deliver();});
  await inspector.getByRole('heading',{name:'Markdown parser',exact:true}).waitFor();
@@ -539,6 +593,8 @@ try {
  const matches=page.getByRole('navigation',{name:'Module search results'});
  await matches.getByRole('button',{name:/Workspace file access/}).click();
  await node('workspace-files').waitFor();
+ await minimap.waitFor();
+ await assertViewportControls(page,true);
  await inspector.getByRole('heading',{name:'Workspace file access',exact:true}).waitFor();
  await node('ide-host').getByText('Parent subsystem').waitFor();
  await node('ide-host').click();
@@ -577,6 +633,9 @@ try {
  assert.equal(await canvasEdges.count(),0);
  await page.getByRole('button',{name:'Hide inspector'}).click();
  await inspector.waitFor({state:'detached'});
+ const showInspector=page.getByRole('button',{name:'Show inspector',exact:true});
+ assert.equal(await showInspector.getAttribute('aria-expanded'),'false');
+ assert.ok(await showInspector.evaluate(el=>el===document.activeElement));
  const hiddenInspectorGraph=await graphGeometry(page);
  await promptLauncher(page).click();
  const fallback=await promptPanel(page).boundingBox();
@@ -585,12 +644,17 @@ try {
  assert.ok(fallback.y>=available.y && fallback.y+fallback.height<=available.y+available.height);
  assert.deepEqual(await graphGeometry(page),hiddenInspectorGraph);
  await promptClose(page).press('Escape');
+ assert.ok(await promptLauncher(page).evaluate(el=>el===document.activeElement));
  assert.equal(await inspector.count(),0);
  assert.deepEqual(await graphGeometry(page),hiddenInspectorGraph);
+ await showInspector.press('Enter');
+ await inspector.getByRole('heading',{name:'Architecture only',exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Hide inspector'}).getAttribute('aria-expanded'),'true');
 
  await page.evaluate(()=>{window.snapshot={revision:5,manifestError:'architecture/architecture.yaml — architecture.version: unsupported version'};window.deliver();});
  await page.getByRole('alert').getByText(/unsupported version/).waitFor();
  assert.equal(await page.locator('.react-flow__node').count(),0);
+ await page.getByRole('region',{name:'Architecture workspace'}).getByRole('button',{name:'Open Prompt Builder'}).waitFor();
  await save('19-validation-diagnostics');
  assert.deepEqual(errors,[]);
  console.log('PASS: manifest dogfooding, bindings, relationships, evidence, refresh, deltas, and architecture-only diagnostics');

@@ -8,7 +8,7 @@ import {NestedExplorer,type InspectorProps} from './nested-explorer';
 import type {SourceRef} from './graph';
 import type {ProjectFiles} from './openspec';
 
-export function ArchitectureView({files,onReveal,inspectorProps}:{files:ProjectFiles;inspectorProps?:InspectorProps;onReveal?:(s:SourceRef)=>void}){
+export function ArchitectureView({files,onReveal,inspectorProps,launcher}:{files:ProjectFiles;inspectorProps?:InspectorProps;launcher?:React.ReactNode;onReveal?:(s:SourceRef)=>void}){
   const graph=useMemo(()=>adaptOpenSpec(files),[files]);
   const [show,setShow]=useState(true);
   const [excluded,setExcluded]=useState<string[]>([]);
@@ -32,11 +32,12 @@ export function ArchitectureView({files,onReveal,inspectorProps}:{files:ProjectF
   const detail=overlay.nodes.find(n=>n.id===selected);
   const relation=overlay.edges.find(e=>e.id===selectedEdge);
   useEffect(()=>{if(focus&&!graph.nodes.some(n=>n.id===focus))setFocus(null);},[graph,focus]);
-  if(focus&&graph.nodes.some(n=>n.id===focus))return <section className="nested-workspace"><div className="nested-breadcrumbs"><button onClick={()=>setFocus(null)}>Back to architecture</button></div><NestedExplorer inspectorProps={inspectorProps} key={focus} files={files} initialFocus={focus} onReveal={onReveal}/></section>;
+  if(focus&&graph.nodes.some(n=>n.id===focus))return <section className="nested-workspace"><div className="nested-breadcrumbs"><button onClick={()=>setFocus(null)}>Back to architecture</button></div><NestedExplorer inspectorProps={inspectorProps} launcher={launcher} key={focus} files={files} initialFocus={focus} onReveal={onReveal}/></section>;
   return <section className="nested-workspace">
     <div className="architecture-toolbar"><strong>Architecture</strong><label><input type="checkbox" checked={show} onChange={e=>setShow(e.target.checked)}/> Show changes</label><input aria-label="Find module" placeholder="Find module…" value={query} onChange={e=>setQuery(e.target.value)}/><span className="architecture-legend"><i style={{background:"#659acb"}}/>Current <i style={{background:"#dca354"}}/>Change <i style={{background:"#ad96ed"}}/>Pending <i style={{background:"#e77d85"}}/>Removed requirement</span></div>
     {show&&changes.length>0&&<details className="architecture-filters"><summary>Active changes ({changes.length-excluded.filter(id=>changes.some(c=>c.id===id)).length}/{changes.length})</summary><div className="architecture-toolbar">{changes.map(c=><label key={c.id}><input type="checkbox" checked={!excluded.includes(c.id)} onChange={e=>setExcluded(old=>e.target.checked?old.filter(id=>id!==c.id):[...old,c.id])}/>{c.title}</label>)}</div></details>}
     <div className="nested-grid"><div className="nested-canvas">
+      {launcher && <div className={'canvas-controls'+(layout && !layoutError?' canvas-controls-viewport':'')}>{launcher}</div>}
       {layoutError?<p role="alert" className="warning">{layoutError}</p>:!layout?<p className="warning">Arranging architecture…</p>:<ReactFlow nodes={nodes} edges={edges} fitView fitViewOptions={{padding:.12,maxZoom:1}} minZoom={.05} maxZoom={2} nodesConnectable={false} nodesDraggable={false} onNodeClick={(_,n)=>{setSelected(n.id);setSelectedEdge('');}} onNodeDoubleClick={(_,n)=>setFocus(n.id)} onEdgeClick={(_,e)=>{setSelectedEdge(e.id);setSelected('');}} colorMode="dark"><Background/><Controls showInteractive={false}/></ReactFlow>}
     </div><aside className="nested-inspector" {...inspectorProps}>
       {detail?<><small>{detail.kind}</small><h2>{detail.title}</h2><button onClick={()=>setFocus(detail.id)}>Open block</button>{detail.module&&<p>{detail.module.requirementCount} requirements · {detail.module.scenarioCount} scenarios · {layout?.score.get(detail.id)??0} reachable modules</p>}

@@ -27,7 +27,7 @@ button.primary {background:#29476a;border-color:#5284b9}
 .nested-workspace{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
 .nested-breadcrumbs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid #35445a}
 .nested-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,34%);flex:1;min-height:0}
-.nested-canvas{min-height:0;min-width:0}
+.nested-canvas{position:relative;min-height:0;min-width:0}
 .nested-inspector{overflow:auto;padding:16px;min-width:0;overflow-wrap:anywhere}
 .nested-inspector pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
 .nested-inspector small{color:#a6bad1}
@@ -85,8 +85,7 @@ button.primary {background:#29476a;border-color:#5284b9}
 .prompt-result h3{margin:0;font-size:16px}
 
 .workspace-connection{padding:9px 24px;border-bottom:1px solid #303a4b}
-.workspace-connection summary{cursor:pointer;color:#a2aec1}
-.workspace-connection-fields{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin-top:8px}
+.workspace-connection-fields{display:flex;flex-wrap:wrap;align-items:end;gap:10px}
 .workspace-connection-fields label{flex:1 1 200px;max-width:340px}
 .workspace-connection p{margin:8px 0 0}
 .workflow-providers{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 24px;border-bottom:1px solid #303a4b}
@@ -98,8 +97,9 @@ button.primary {background:#29476a;border-color:#5284b9}
 
 .ide-workbench{display:flex;flex-direction:column;position:relative;flex:1;min-height:0;min-width:0;overflow:hidden}
 .ide-canvas{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:hidden}
-.canvas-controls{justify-content:flex-end;flex:none;padding:4px 12px}
-.canvas-controls button,.prompt-panel-controls button{font-size:20px;line-height:1;padding:4px 10px}
+.canvas-controls{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex:none;padding:4px 12px}
+.canvas-controls-viewport{position:absolute;top:8px;right:8px;z-index:5;padding:0}
+.prompt-launcher,.prompt-panel-controls button{font-size:20px;line-height:1;padding:4px 10px}
 .canvas-controls button[aria-expanded=true]{background:#29476a;border-color:#5284b9}
 .prompt-panel{position:absolute;inset:0 0 0 max(0px,100% - clamp(280px,34%,480px));z-index:10;
   border:1px solid #35445a;box-shadow:-8px 0 20px #080c1466}
@@ -108,5 +108,7 @@ button.primary {background:#29476a;border-color:#5284b9}
 .prompt-builder{overflow-wrap:anywhere}
 .prompt-composer > *{min-width:0}
 @media(max-width:760px){
+  .workspace-connection-fields label{flex-basis:140px}
+  .react-flow__minimap.architecture-minimap{width:120px;height:68px}
   .prompt-panel{inset:max(0px,min(50%,100% - 180px)) 0 0}
 }

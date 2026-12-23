@@ -75,10 +75,10 @@ modules:
     description: IDE view for hierarchical drill-down, breadcrumbs, original source inspection, and editor reveal.
     origin: discovered
     evidence:
-      - { path: src/nested-explorer.tsx, startLine: 8, endLine: 48 }
+      - { path: src/nested-explorer.tsx, startLine: 8, endLine: 52 }
       - { path: src/architecture-view.tsx, startLine: 34, endLine: 35 }
       - { path: src/manifest-view.tsx, startLine: 223, endLine: 225 }
-      - { path: tests/ide-browser.mjs, startLine: 194, endLine: 218 }
+      - { path: tests/ide-browser.mjs, startLine: 212, endLine: 236 }
     specs:
       - format: markdown
         path: docs/GRAPH_CONTRACT.md
@@ -143,11 +143,12 @@ modules:
     description: Receives revisioned workspace snapshots and diagnostics, owns the canvas launcher and Prompt Builder overlay over the inspector, and routes requests to the host.
     origin: discovered
     evidence:
-      - { path: src/ide-webview.tsx, startLine: 14, endLine: 172 }
-      - { path: src/style.css, startLine: 98, endLine: 111 }
-      - { path: tests/ide-browser.mjs, startLine: 243, endLine: 320 }
-      - { path: tests/ide-workflow.mjs, startLine: 137, endLine: 152 }
-      - { path: tests/ide-workflow.mjs, startLine: 245, endLine: 290 }
+      - { path: src/ide-webview.tsx, startLine: 14, endLine: 176 }
+      - { path: src/vllm-connection.tsx, startLine: 5, endLine: 31 }
+      - { path: src/style.css, startLine: 98, endLine: 114 }
+      - { path: tests/ide-browser.mjs, startLine: 261, endLine: 356 }
+      - { path: tests/ide-workflow.mjs, startLine: 137, endLine: 153 }
+      - { path: tests/ide-workflow.mjs, startLine: 246, endLine: 291 }
     specs:
       - format: openspec
         path: openspec/specs/architecture-aware-prompt-builder/spec.md
@@ -173,9 +174,9 @@ modules:
     evidence:
       - { path: src/prompt-builder.tsx, startLine: 15, endLine: 113 }
       - { path: src/prompt-builder.tsx, startLine: 133, endLine: 175 }
-      - { path: tests/ide-browser.mjs, startLine: 270, endLine: 354 }
-      - { path: tests/ide-workflow.mjs, startLine: 119, endLine: 190 }
-      - { path: tests/ide-workflow.mjs, startLine: 245, endLine: 290 }
+      - { path: tests/ide-browser.mjs, startLine: 296, endLine: 383 }
+      - { path: tests/ide-workflow.mjs, startLine: 119, endLine: 191 }
+      - { path: tests/ide-workflow.mjs, startLine: 246, endLine: 291 }
     specs:
       - format: openspec
         path: openspec/specs/architecture-aware-prompt-builder/spec.md
@@ -341,12 +342,12 @@ modules:
     description: Displays architecture hierarchy, typed relationships, bound specifications and change overlays; supports focused neighborhoods, a minimap, subsystem layout choices, and nested module search. Provides the inspector placement for the Prompt Builder overlay in both the manifest and OpenSpec-only views.
     origin: discovered
     evidence:
-      - { path: src/manifest-view.tsx, startLine: 40, endLine: 212 }
-      - { path: src/manifest-view.tsx, startLine: 228, endLine: 343 }
-      - { path: src/architecture-view.tsx, startLine: 11, endLine: 45 }
-      - { path: tests/ide-browser.mjs, startLine: 408, endLine: 480 }
-      - { path: tests/ide-browser.mjs, startLine: 502, endLine: 533 }
-      - { path: tests/ide-browser.mjs, startLine: 534, endLine: 595 }
+      - { path: src/manifest-view.tsx, startLine: 41, endLine: 212 }
+      - { path: src/manifest-view.tsx, startLine: 228, endLine: 345 }
+      - { path: src/architecture-view.tsx, startLine: 11, endLine: 46 }
+      - { path: tests/ide-browser.mjs, startLine: 441, endLine: 527 }
+      - { path: tests/ide-browser.mjs, startLine: 548, endLine: 587 }
+      - { path: tests/ide-browser.mjs, startLine: 591, endLine: 660 }
     specs:
       - format: openspec
         path: openspec/specs/architecture-aware-prompt-builder/spec.md
@@ -354,6 +355,12 @@ modules:
       - format: openspec
         path: openspec/specs/architecture-aware-prompt-builder/spec.md
         anchor: requirement-find-nested-architecture-modules
+      - format: openspec
+        path: openspec/specs/architecture-graph-navigation/spec.md
+        anchor: requirement-trace-a-focused-neighborhood
+      - format: openspec
+        path: openspec/specs/architecture-graph-navigation/spec.md
+        anchor: requirement-navigate-large-architecture-views
     implementation:
       - { path: src/architecture-view.tsx, kind: file }
       - { path: src/manifest-view.tsx, kind: file }
@@ -539,7 +546,7 @@ relations:
     description: Build the unified graph from the supplied project files.
     origin: discovered
     evidence:
-      - { path: src/nested-explorer.tsx, startLine: 45, endLine: 48 }
+      - { path: src/nested-explorer.tsx, startLine: 46, endLine: 52 }
   - id: nested-explorer-to-spec-graph
     source: nested-explorer
     target: spec-graph
@@ -598,7 +605,7 @@ relations:
     description: Render the architecture canvas with the current snapshot and reveal callback.
     origin: discovered
     evidence:
-      - { path: src/ide-webview.tsx, startLine: 148, endLine: 154 }
+      - { path: src/ide-webview.tsx, startLine: 153, endLine: 157 }
   - id: architecture-canvas-to-openspec-adapter
     source: architecture-canvas
     target: openspec-adapter
@@ -623,7 +630,7 @@ relations:
     origin: discovered
     evidence:
       - { path: src/architecture-view.tsx, startLine: 34, endLine: 35 }
-      - { path: src/manifest-view.tsx, startLine: 214, endLine: 216 }
+      - { path: src/manifest-view.tsx, startLine: 223, endLine: 225 }
   - id: nested-explorer-to-openspec-project
     source: nested-explorer
     target: openspec-project
@@ -657,7 +664,7 @@ relations:
     origin: discovered
     evidence:
       - { path: src/architecture-view.tsx, startLine: 8, endLine: 11 }
-      - { path: src/manifest-view.tsx, startLine: 10, endLine: 17 }
+      - { path: src/manifest-view.tsx, startLine: 10, endLine: 18 }
   - id: delivery-to-ide-webview
     source: delivery
     target: ide-webview
@@ -684,8 +691,8 @@ relations:
     origin: discovered
     evidence:
       - { path: src/architecture-view.tsx, startLine: 19, endLine: 23 }
-      - { path: src/manifest-view.tsx, startLine: 54, endLine: 74 }
-      - { path: src/manifest-view.tsx, startLine: 95, endLine: 111 }
+      - { path: src/manifest-view.tsx, startLine: 55, endLine: 75 }
+      - { path: src/manifest-view.tsx, startLine: 96, endLine: 111 }
       - { path: src/use-architecture-layout.ts, startLine: 4, endLine: 13 }
   - id: ide-host-to-workspace-snapshot
     source: ide-host
@@ -739,7 +746,7 @@ relations:
     description: Project the selected scope for canvas and inspector rendering.
     origin: discovered
     evidence:
-      - { path: src/manifest-view.tsx, startLine: 84, endLine: 112 }
+      - { path: src/manifest-view.tsx, startLine: 85, endLine: 112 }
       - { path: src/manifest-view.tsx, startLine: 130, endLine: 145 }
   - id: manifest-workspace-to-architecture-adapter
     source: manifest-workspace
