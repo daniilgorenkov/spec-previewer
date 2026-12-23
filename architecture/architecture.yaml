@@ -410,7 +410,8 @@ modules:
     description: Builds the IDE Webview and Extension Host, verifies the Webview with Chromium, packages the extension, and publishes versioned VSIX releases on GitHub.
     origin: discovered
     evidence:
-      - { path: package.json, startLine: 6, endLine: 12 }
+      - { path: package.json, startLine: 6, endLine: 13 }
+      - { path: scripts/install-ide.sh, startLine: 19, endLine: 29 }
       - { path: vite.ide.config.ts, startLine: 1, endLine: 3 }
       - { path: vite.host.config.ts, startLine: 1, endLine: 9 }
       - { path: .github/workflows/ci.yml, startLine: 10, endLine: 60 }
@@ -423,6 +424,7 @@ modules:
       - { path: tests, kind: directory }
       - { path: vite.host.config.ts, kind: file }
       - { path: src/architecture-host.ts, kind: file }
+      - { path: scripts/install-ide.sh, kind: file }
   - id: workspace-files
     name: Workspace file access
     parentId: ide-host

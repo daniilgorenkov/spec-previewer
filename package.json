@@ -9,7 +9,8 @@
     "build:ide": "npm run build",
     "package:ide": "npm run build && mkdir -p artifacts && cd extension && npx --yes @vscode/vsce@3.6.0 package --no-dependencies --allow-missing-repository --skip-license --out ../artifacts/",
     "test:ide": "node tests/ide-browser.mjs",
-    "validate:architecture": "node --experimental-strip-types scripts/validate-architecture.mjs"
+    "validate:architecture": "node --experimental-strip-types scripts/validate-architecture.mjs",
+    "install:ide": "bash scripts/install-ide.sh"
   },
   "dependencies": {
     "@xyflow/react": "^12.8.0",
