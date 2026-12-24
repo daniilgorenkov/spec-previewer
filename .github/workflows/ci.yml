@@ -17,13 +17,17 @@ jobs:
       - run: npm test
       - run: npm run validate:architecture
       - run: npx playwright install --with-deps chromium
-      - run: npm run package:ide
+      - id: package
+        run: |
+          npm run package:ide
+          version=$(node -p 'require("./extension/package.json").version')
+          echo "path=artifacts/spec-previewer-$version.vsix" >> "$GITHUB_OUTPUT"
       - run: npm run test:ide
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:')
         with:
           name: spec-previewer-vsix
-          path: artifacts/*.vsix
+          path: ${{ steps.package.outputs.path }}
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()

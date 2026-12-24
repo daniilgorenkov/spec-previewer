@@ -414,7 +414,7 @@ modules:
       - { path: scripts/install-ide.sh, startLine: 19, endLine: 29 }
       - { path: vite.ide.config.ts, startLine: 1, endLine: 3 }
       - { path: vite.host.config.ts, startLine: 1, endLine: 9 }
-      - { path: .github/workflows/ci.yml, startLine: 10, endLine: 60 }
+      - { path: .github/workflows/ci.yml, startLine: 10, endLine: 64 }
     specs: []
     implementation:
       - { path: package.json, kind: file }
